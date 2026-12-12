@@ -7,6 +7,7 @@ import xtr.keymapper.editor.EditorUI
 import xtr.keymapper.editor.EditorUiComponent
 import xtr.keymapper.editor.EditorUiComponentCallback
 import xtr.keymapper.floatingkeys.MovableFrameLayout
+import java.util.Locale
 
 class MobaSkill private constructor(
     callback: EditorUiComponentCallback,
@@ -22,6 +23,9 @@ class MobaSkill private constructor(
     private var positioned = false
     private var pendingCenterX = defaultX
     private var pendingCenterY = defaultY
+    private var sensitivity = saved?.sensitivity ?: 1.6f
+
+    private val sensitivitySteps = listOf(0.8f, 1.0f, 1.3f, 1.6f, 2.0f, 2.5f, 3.0f)
 
     init {
         if (saved != null) {
@@ -41,6 +45,9 @@ class MobaSkill private constructor(
         saved: xtr.keymapper.keymap.element.MobaSkill
     ) : this(callback, context, saved.x, saved.y, saved)
 
+    private fun formatSensitivity(value: Float): String =
+        String.format(Locale.US, "%.1fx", value)
+
     override fun toConfigLine(): String {
         val view = rootView ?: return ""
         val shortKey = binding?.keyButton?.text?.toString()?.trim()?.ifEmpty { "Q" } ?: "Q"
@@ -48,21 +55,21 @@ class MobaSkill private constructor(
 
         if (!positioned) {
             mobaSkill?.let { saved ->
-                return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode ${saved.x} ${saved.y} ${saved.radius}"
+                return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode ${saved.x} ${saved.y} ${saved.radius} $sensitivity"
             }
             val params = view.layoutParams
             val width = view.width.takeIf { it > 0 } ?: params.width
             val height = view.height.takeIf { it > 0 } ?: params.height
             val radius = if (width > 0 && height > 0) (width + height) / 4f else 135f
-            return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $pendingCenterX $pendingCenterY $radius"
+            return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $pendingCenterX $pendingCenterY $radius $sensitivity"
         }
 
         view.finishPendingPositionAnimation()
         val radius = ((view.pivotX + view.pivotY) / 2f).coerceAtLeast(40f)
         val cx = view.x + radius
         val cy = view.y + radius
-        this.mobaSkill = xtr.keymapper.keymap.element.MobaSkill(fullCode, cx, cy, radius)
-        return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $cx $cy $radius"
+        this.mobaSkill = xtr.keymapper.keymap.element.MobaSkill(fullCode, cx, cy, radius, sensitivity)
+        return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $cx $cy $radius $sensitivity"
     }
 
     private fun addMobaSkill(x: Float, y: Float, keyLabel: String) {
@@ -77,6 +84,18 @@ class MobaSkill private constructor(
                 }
             })
         }
+
+        binding!!.sensitivityButton.text = formatSensitivity(sensitivity)
+        binding!!.sensitivityButton.setOnClickListener {
+            val idx = sensitivitySteps.indexOfFirst { kotlin.math.abs(it - sensitivity) < 0.05f }
+            sensitivity = if (idx >= 0) {
+                sensitivitySteps[(idx + 1) % sensitivitySteps.size]
+            } else {
+                1.6f
+            }
+            binding?.sensitivityButton?.text = formatSensitivity(sensitivity)
+        }
+
         binding!!.closeButton.setOnClickListener(this::onClose)
         binding!!.resizeHandle.setOnTouchListener(MouseWalk.ResizeableDpadView(rootView!!))
 

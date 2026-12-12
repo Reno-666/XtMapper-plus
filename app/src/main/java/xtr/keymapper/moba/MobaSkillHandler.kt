@@ -14,7 +14,8 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
         val keyCode: String,
         val centerX: Float,
         val centerY: Float,
-        val radius: Float
+        val radius: Float,
+        val sensitivity: Float = 1.6f
     )
 
     private val skills: Map<String, SkillConfig>
@@ -29,13 +30,17 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
     init {
         val map = mutableMapOf<String, SkillConfig>()
 
-        // 1. Uu tien cac nut MOBA Skill rieng tren menu Editor
         for (ms in profile.mobaSkills) {
             val fullCode = if (ms.code.startsWith("KEY_")) ms.code else "KEY_${ms.code}"
-            map[fullCode] = SkillConfig(fullCode, ms.x, ms.y, ms.radius.coerceAtLeast(40f))
+            map[fullCode] = SkillConfig(
+                fullCode,
+                ms.x,
+                ms.y,
+                ms.radius.coerceAtLeast(40f),
+                ms.sensitivity.coerceIn(0.4f, 5.0f)
+            )
         }
 
-        // 2. Ho tro them SwipeKey cung phim
         for (sk in profile.swipeKeys) {
             val c1 = sk.key1.code?.trim().orEmpty()
             val c2 = sk.key2.code?.trim().orEmpty()
@@ -43,12 +48,11 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 val fullCode = if (c1.startsWith("KEY_")) c1 else "KEY_$c1"
                 if (!map.containsKey(fullCode)) {
                     val radius = hypot(sk.key2.x - sk.key1.x, sk.key2.y - sk.key1.y).coerceAtLeast(45f)
-                    map[fullCode] = SkillConfig(fullCode, sk.key1.x, sk.key1.y, radius)
+                    map[fullCode] = SkillConfig(fullCode, sk.key1.x, sk.key1.y, radius, 1.6f)
                 }
             }
         }
 
-        // 3. Fallback cho phim Q/W/E/R/D/F thuong neu da bat MouseWalk
         if (profile.mouseWalk != null) {
             val defaultSkillKeys = setOf("Q", "W", "E", "R", "D", "F")
             for (k in profile.keys) {
@@ -57,7 +61,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 if (shortCode in defaultSkillKeys) {
                     val fullCode = "KEY_$shortCode"
                     if (!map.containsKey(fullCode)) {
-                        map[fullCode] = SkillConfig(fullCode, k.x + k.offset, k.y + k.offset, 135f)
+                        map[fullCode] = SkillConfig(fullCode, k.x + k.offset, k.y + k.offset, 135f, 1.6f)
                     }
                 }
             }
@@ -96,14 +100,15 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
         val dy = mouseY - heroY
         val dist = hypot(dx, dy)
 
-        if (dist < 12f) {
+        if (dist < 10f) {
             return Pair(skill.centerX, skill.centerY)
         }
 
-        // Ty le tam chieu gan/xa theo khoang cach tu tam tuong toi con tro chuot
-        val maxScreenRange = h * 0.44f
-        val ratio = (dist / maxScreenRange).coerceIn(0.15f, 1.0f)
-        val aimDist = skill.radius * ratio
+        // Ban kinh vuot toi da trong game (~155px du nut chieu duoc thu nho theo icon)
+        val fullSwipeRadius = maxOf(skill.radius * 2.5f, 155f)
+        val baseScreenRange = h * 0.34f
+        val ratio = ((dist * skill.sensitivity) / baseScreenRange).coerceIn(0.12f, 1.0f)
+        val aimDist = fullSwipeRadius * ratio
 
         val aimX = skill.centerX + (dx / dist) * aimDist
         val aimY = skill.centerY + (dy / dist) * aimDist
