@@ -19,11 +19,11 @@ class MobaSkill : KeymapProfileElement {
     var radius = 135f
 
     @JvmField
-    var sensitivity = 1.6f
+    var sensitivity = 1.0f
 
     constructor()
 
-    constructor(code: String, x: Float, y: Float, radius: Float, sensitivity: Float = 1.6f) {
+    constructor(code: String, x: Float, y: Float, radius: Float, sensitivity: Float = 1.0f) {
         this.code = if (code.startsWith("KEY_")) code else "KEY_$code"
         this.x = x
         this.y = y
@@ -36,7 +36,7 @@ class MobaSkill : KeymapProfileElement {
         x = data[2].toFloat()
         y = data[3].toFloat()
         radius = data[4].toFloat()
-        sensitivity = if (data.size >= 6) data[5].toFloatOrNull() ?: 1.6f else 1.6f
+        sensitivity = if (data.size >= 6) data[5].toFloatOrNull() ?: 1.0f else 1.0f
     }
 
     private constructor(parcel: Parcel) {

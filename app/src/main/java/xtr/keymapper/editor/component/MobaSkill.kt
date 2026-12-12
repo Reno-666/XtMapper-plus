@@ -23,9 +23,9 @@ class MobaSkill private constructor(
     private var positioned = false
     private var pendingCenterX = defaultX
     private var pendingCenterY = defaultY
-    private var sensitivity = saved?.sensitivity ?: 1.6f
+    private var sensitivity = saved?.sensitivity ?: 1.0f
 
-    private val sensitivitySteps = listOf(0.8f, 1.0f, 1.3f, 1.6f, 2.0f, 2.5f, 3.0f)
+    private val sensitivitySteps = listOf(0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.25f, 1.4f, 1.6f)
 
     init {
         if (saved != null) {
@@ -91,7 +91,7 @@ class MobaSkill private constructor(
             sensitivity = if (idx >= 0) {
                 sensitivitySteps[(idx + 1) % sensitivitySteps.size]
             } else {
-                1.6f
+                1.0f
             }
             binding?.sensitivityButton?.text = formatSensitivity(sensitivity)
         }

@@ -40,7 +40,7 @@
             android:minHeight="28dp"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:text="1.6x"
+            android:text="1.0x"
             android:textSize="11sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="parent"

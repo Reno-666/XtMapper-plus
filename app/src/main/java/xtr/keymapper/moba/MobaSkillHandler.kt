@@ -16,7 +16,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
         val centerX: Float,
         val centerY: Float,
         val radius: Float,
-        val sensitivity: Float = 1.6f
+        val sensitivity: Float = 1.0f
     )
 
     private val skills: Map<String, SkillConfig>
@@ -51,7 +51,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 val fullCode = if (c1.startsWith("KEY_")) c1 else "KEY_$c1"
                 if (!map.containsKey(fullCode)) {
                     val radius = hypot(sk.key2.x - sk.key1.x, sk.key2.y - sk.key1.y).coerceAtLeast(45f)
-                    map[fullCode] = SkillConfig(fullCode, sk.key1.x, sk.key1.y, radius, 1.6f)
+                    map[fullCode] = SkillConfig(fullCode, sk.key1.x, sk.key1.y, radius, 1.0f)
                 }
             }
         }
@@ -64,7 +64,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 if (shortCode in defaultSkillKeys) {
                     val fullCode = "KEY_$shortCode"
                     if (!map.containsKey(fullCode)) {
-                        map[fullCode] = SkillConfig(fullCode, k.x + k.offset, k.y + k.offset, 135f, 1.6f)
+                        map[fullCode] = SkillConfig(fullCode, k.x + k.offset, k.y + k.offset, 135f, 1.0f)
                     }
                 }
             }
@@ -97,19 +97,26 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
     ): Pair<Float, Float> {
         val w = if (screenW > 0) screenW.toFloat() else 1920f
         val h = if (screenH > 0) screenH.toFloat() else 1080f
-        val heroX = w / 2f
-        val heroY = h / 2f
+
+        // Chan tuong nam thap hon tam man hinh ~2.5% trong goc nghieng 2.5D
+        val heroX = w * 0.50f
+        val heroY = h * 0.525f
         val dx = mouseX - heroX
         val dy = mouseY - heroY
         val dist = hypot(dx, dy)
 
-        if (dist < 10f) {
-            return Pair(skill.centerX, skill.centerY)
+        // Ban kinh vuot toi da tren nut chieu (~155px)
+        val fullSwipeRadius = maxOf(skill.radius * 2.5f, 155f)
+
+        // Neu chuot dat ngay tren chan tuong, giu vuot nhe 14px de khoa che do ngam thu cong (khong auto-aim ra ria)
+        if (dist < 8f) {
+            return Pair(skill.centerX, skill.centerY - 14f)
         }
 
-        val fullSwipeRadius = maxOf(skill.radius * 2.5f, 155f)
-        val baseScreenRange = h * 0.34f
-        val ratio = ((dist * skill.sensitivity) / baseScreenRange).coerceIn(0.12f, 1.0f)
+        // Can tam 1:1 theo phoi canh mat dat 2.5D (truc doc nen ~0.78 lan truc ngang)
+        val maxCastScreenX = (h * 0.38f) / skill.sensitivity
+        val maxCastScreenY = (h * 0.295f) / skill.sensitivity
+        val ratio = hypot(dx / maxCastScreenX, dy / maxCastScreenY).coerceIn(0.08f, 1.0f)
         val aimDist = fullSwipeRadius * ratio
 
         val aimX = skill.centerX + (dx / dist) * aimDist
@@ -140,7 +147,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                             service.injectEvent(cx, cy, InputService.MOVE, pid)
                         }
                     }
-                }, 8L)
+                }, 6L)
             } else {
                 service.injectEvent(cx, cy, InputService.MOVE, pid)
             }
@@ -178,24 +185,13 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 activePid = pid
                 overCancel = false
                 cancelEnteredAtMs = 0L
-                lastAimX = skill.centerX
-                lastAimY = skill.centerY
-
-                service.injectEvent(skill.centerX, skill.centerY, InputService.DOWN, pid)
 
                 val mouse = service.mouseEventHandler
                 if (isCursorOverCancelX(mouse.x1, mouse.y1, mouse.width, mouse.height)) {
-                    if (handler != null) {
-                        handler.postDelayed({
-                            synchronized(lock) {
-                                if (activeSkill?.keyCode == skill.keyCode) {
-                                    holdFingerOnCancelLocked(service)
-                                }
-                            }
-                        }, 14L)
-                    } else {
-                        holdFingerOnCancelLocked(service)
-                    }
+                    lastAimX = skill.centerX
+                    lastAimY = skill.centerY
+                    service.injectEvent(skill.centerX, skill.centerY, InputService.DOWN, pid)
+                    holdFingerOnCancelLocked(service)
                     return true
                 }
 
@@ -203,6 +199,21 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 lastAimX = aimX
                 lastAimY = aimY
 
+                // 1. Cham DOWN tai tam nut chieu
+                service.injectEvent(skill.centerX, skill.centerY, InputService.DOWN, pid)
+
+                // 2. Vuot pha deadzone ngay lap tuc (trong cung khung hinh) theo huong chuot de chan Auto-Aim ra ria xa
+                val vx = aimX - skill.centerX
+                val vy = aimY - skill.centerY
+                val vLen = hypot(vx, vy)
+                if (vLen > 1f) {
+                    val kickDist = minOf(vLen, maxOf(22f, vLen * 0.45f))
+                    val kickX = skill.centerX + (vx / vLen) * kickDist
+                    val kickY = skill.centerY + (vy / vLen) * kickDist
+                    service.injectEvent(kickX, kickY, InputService.MOVE, pid)
+                }
+
+                // 3. Dat ngon tay ao toi dung toa do chuot sau 5ms (van nam trong khung hinh 16ms dau tien)
                 if (handler != null) {
                     handler.postDelayed({
                         synchronized(lock) {
@@ -210,7 +221,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                                 service.injectEvent(lastAimX, lastAimY, InputService.MOVE, pid)
                             }
                         }
-                    }, 14L)
+                    }, 5L)
                 } else {
                     service.injectEvent(aimX, aimY, InputService.MOVE, pid)
                 }
