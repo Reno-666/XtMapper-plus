@@ -14,6 +14,7 @@ import xtr.keymapper.keymap.element.Key
 import xtr.keymapper.keymap.element.ShiftKey
 import xtr.keymapper.keymap.element.SwipeKey
 import xtr.keymapper.macro.Macro
+import xtr.keymapper.moba.MobaSkillHandler
 import xtr.keymapper.server.IInputInterface
 import xtr.keymapper.server.InputService
 import xtr.keymapper.server.pid.PidProvider
@@ -31,6 +32,7 @@ class KeyEventHandler(private val mInput: IInputInterface) {
     private var dpadHandlers: Array<DpadHandler?>? = null
     private var swipeKeyHandlers: ArrayList<SwipeKeyHandler>? = null
     private var shiftKeyHandlers: ArrayList<ShiftKeyHandler>? = null
+    private var mobaSkillHandler: MobaSkillHandler? = null
     private val pidProvider = PidProvider()
     private var mHandlerThread: HandlerThread? = null
     private var eventHandler: Handler? = null
@@ -65,12 +67,16 @@ class KeyEventHandler(private val mInput: IInputInterface) {
         for (key in profile.shiftKeys) {
             shiftKeyHandlers!!.add(ShiftKeyHandler(key))
         }
+
+        mobaSkillHandler = MobaSkillHandler(profile)
     }
 
     fun stop() {
         cancelPendingActions()
         dpadHandlers = null
         swipeKeyHandlers = null
+        mobaSkillHandler?.stop(mInput, pidProvider)
+        mobaSkillHandler = null
         shiftKeyHandlers = null
         mHandlerThread?.quit()
         mHandlerThread = null
@@ -81,6 +87,7 @@ class KeyEventHandler(private val mInput: IInputInterface) {
         dpadHandlers?.forEach { it?.cancelPendingEvents() }
         eventHandler?.removeCallbacksAndMessages(null)
         shiftKeyHandlers?.forEach { it.stop(mInput, pidProvider) }
+        mobaSkillHandler?.stop(mInput, pidProvider)
         synchronized(macroLock) {
             playback.forEach { (macroId, thread) ->
                 thread.interrupt()
@@ -122,6 +129,14 @@ class KeyEventHandler(private val mInput: IInputInterface) {
 
         dpadHandlers?.forEach { dpadHandler ->
             dpadHandler?.handleEvent(event.code, event.action)
+        }
+
+        if (event.code == "KEY_S" && event.action == InputService.DOWN) {
+            mInput.mouseEventHandler.stopMouseWalk()
+        }
+
+        if (mobaSkillHandler?.handleEvent(event, mInput, pidProvider, eventHandler) == true) {
+            return
         }
 
         val keyList = mInput.keymapProfile.keys
@@ -274,4 +289,13 @@ class KeyEventHandler(private val mInput: IInputInterface) {
             }
         }
     }
+
+    fun onMousePositionChanged(x: Int, y: Int) {
+        mobaSkillHandler?.onMouseMove(x, y, mInput)
+    }
+
+    fun cancelActiveMobaSkill(): Boolean {
+        return mobaSkillHandler?.cancelActiveSkill(mInput, pidProvider) ?: false
+    }
+
 }

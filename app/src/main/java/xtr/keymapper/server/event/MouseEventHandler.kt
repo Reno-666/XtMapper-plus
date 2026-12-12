@@ -62,7 +62,8 @@ class MouseEventHandler(private val mInput: IInputInterface) {
     internal var width = 0
     internal var height = 0
 
-    private var mouseWalkActive = false
+    @Volatile
+    private var rmbHeld = false
     private var mouseWalkHandler: MouseWalkHandler? = null
 
     internal var canActivateAim: () -> Boolean = { true }
@@ -152,42 +153,45 @@ class MouseEventHandler(private val mInput: IInputInterface) {
             mInput.injectHoverEvent(x1.toFloat(), y1.toFloat(), pointerId)
         }
 
-        if (mouseWalkActive && mouseWalkHandler != null) {
+        if (rmbHeld && mouseWalkHandler != null) {
             mouseWalkHandler!!.onCursorPosition(x1, y1)
         }
+        mInput.keyEventHandler.onMousePositionChanged(x1, y1)
 
         mInput.moveCursorX(x1)
         mInput.moveCursorY(y1)
     }
 
-    private fun startMouseWalk() {
-        if (mouseAimOrCameraHandler != null && mouseAimActive) {
-            triggerMouseAimOrCamera(mouseAimOrCameraHandler)
-        }
-        // Makes sure that pointer is up before starting
-        mouseWalkHandler?.let {
-            it.resetPointer()
-            mouseWalkActive = true
-        }
-    }
-
-    private fun stopMouseWalk() {
-        if (mouseWalkActive && mouseWalkHandler != null) {
-            mouseWalkHandler!!.stop()
-            mouseWalkActive = false
-        }
+    fun stopMouseWalk() {
+        rmbHeld = false
+        mouseWalkHandler?.stop()
     }
 
     private fun handleRightClick(value: Int): Boolean {
         if (value == 1) {
+            if (mInput.keyEventHandler.cancelActiveMobaSkill()) {
+                return true
+            }
             if (mouseWalkHandler != null) {
-                if (mouseWalkActive) stopMouseWalk()
-                else startMouseWalk()
+                if (mouseAimOrCameraHandler != null && mouseAimActive) {
+                    triggerMouseAimOrCamera(mouseAimOrCameraHandler)
+                }
+                rmbHeld = true
+                mouseWalkHandler!!.moveTo(x1, y1, continuousHold = true)
                 return true
             } else if (mInput.keymapConfig.rightClickMouseAim)
                 return triggerMouseAim()
             else if (Objects.equals(mInput.keymapConfig.mouseAimShortcutKey, "KEY_RMB"))
                 return triggerMouseAim()
+        } else if (value == 0) {
+            if (rmbHeld && mouseWalkHandler != null) {
+                rmbHeld = false
+                mouseWalkHandler!!.onRightButtonRelease(x1, y1)
+                return true
+            } else if (rightClick != null) {
+                mInput.injectEvent(rightClick!!.x, rightClick!!.y, value, pointerId)
+                return true
+            }
         } else if (rightClick != null) {
             mInput.injectEvent(rightClick!!.x, rightClick!!.y, value, pointerId)
             return true
@@ -263,9 +267,10 @@ class MouseEventHandler(private val mInput: IInputInterface) {
         } else {
             mInput.injectHoverEvent(x1.toFloat(), y1.toFloat(), pointerId)
         }
-        if (mouseWalkActive && mouseWalkHandler != null) {
+        if (rmbHeld && mouseWalkHandler != null) {
             mouseWalkHandler!!.onCursorPosition(x1, y1)
         }
+        mInput.keyEventHandler.onMousePositionChanged(x1, y1)
         mInput.moveCursorY(y1)
     }
 
@@ -276,9 +281,10 @@ class MouseEventHandler(private val mInput: IInputInterface) {
         } else {
             mInput.injectHoverEvent(x1.toFloat(), y1.toFloat(), pointerId)
         }
-        if (mouseWalkActive && mouseWalkHandler != null) {
+        if (rmbHeld && mouseWalkHandler != null) {
             mouseWalkHandler!!.onCursorPosition(x1, y1)
         }
+        mInput.keyEventHandler.onMousePositionChanged(x1, y1)
         mInput.moveCursorX(x1)
     }
 
@@ -289,7 +295,8 @@ class MouseEventHandler(private val mInput: IInputInterface) {
         mouseCameraHandler?.cancelPendingReset()
         mouseAimOrCameraHandler = null
         mouseAimActive = false
-        mouseWalkActive = false
+        rmbHeld = false
+        mouseWalkHandler?.stop()
         pointer_down = false
         pinchZoom = null
     }
@@ -299,6 +306,8 @@ class MouseEventHandler(private val mInput: IInputInterface) {
         pinchZoom = null
         mouseAimHandler = null
         mouseCameraHandler = null
+        rmbHeld = false
+        mouseWalkHandler?.shutdown()
         mouseWalkHandler = null
     }
 
