@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "xtr.keymapper"
+        applicationId = "xtr.keymapper.plus"
         minSdk = 25
         targetSdk = 34
         versionCode = 26
