@@ -3,6 +3,7 @@ package xtr.keymapper.editor.component
 import android.content.Context
 import android.view.View
 import xtr.keymapper.databinding.MobaCancelBinding
+import xtr.keymapper.editor.EditorUI
 import xtr.keymapper.editor.EditorUiComponent
 import xtr.keymapper.editor.EditorUiComponentCallback
 import xtr.keymapper.floatingkeys.MovableFrameLayout
@@ -46,12 +47,12 @@ class MobaCancel private constructor(
             mobaCancel?.let { saved ->
                 return "${xtr.keymapper.keymap.element.MobaCancel.TAG} ${saved.x} ${saved.y} ${saved.radius}"
             }
-            return "${xtr.keymapper.keymap.element.MobaCancel.TAG} $pendingCenterX $pendingCenterY 55.0"
+            return "${xtr.keymapper.keymap.element.MobaCancel.TAG} $pendingCenterX $pendingCenterY 85.0"
         }
         view.finishPendingPositionAnimation()
-        val radius = ((view.pivotX + view.pivotY) / 2f).coerceAtLeast(45f)
-        val cx = view.x + view.pivotX
-        val cy = view.y + view.pivotY
+        val radius = ((view.pivotX + view.pivotY) / 2f).coerceAtLeast(50f)
+        val cx = view.x + radius
+        val cy = view.y + radius
         this.mobaCancel = xtr.keymapper.keymap.element.MobaCancel(cx, cy, radius)
         return "${xtr.keymapper.keymap.element.MobaCancel.TAG} $cx $cy $radius"
     }
@@ -60,12 +61,17 @@ class MobaCancel private constructor(
         binding = MobaCancelBinding.inflate(layoutInflater, callback.keysContainerView, true)
         rootView = binding!!.root
         binding!!.closeButton.setOnClickListener(this::onClose)
+        binding!!.resizeHandle.setOnTouchListener(MouseWalk.ResizeableDpadView(rootView!!))
 
         pendingCenterX = x
         pendingCenterY = y
         rootView!!.post {
             val view = rootView ?: return@post
-            view.animateToPosition(x - view.pivotX, y - view.pivotY, 400L)
+            val currentRadius = this.mobaCancel?.radius ?: ((view.pivotX + view.pivotY) / 2f).coerceAtLeast(50f)
+            view.animateToPosition(x - currentRadius, y - currentRadius, 400L)
+            val dx = (currentRadius * 2f) - view.layoutParams.width
+            val dy = (currentRadius * 2f) - view.layoutParams.height
+            EditorUI.resizeView(view, dx.toInt(), dy.toInt())
             positioned = true
         }
     }
