@@ -1,6 +1,7 @@
 package xtr.keymapper.moba
 
 import android.os.Handler
+import android.os.SystemClock
 import xtr.keymapper.keymap.KeymapProfile
 import xtr.keymapper.server.IInputInterface
 import xtr.keymapper.server.InputService
@@ -25,7 +26,8 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
     private var activePid: Int = -1
     private var lastAimX: Float = 0f
     private var lastAimY: Float = 0f
-    private var cancelled: Boolean = false
+    private var overCancel: Boolean = false
+    private var cancelEnteredAtMs: Long = 0L
     private var lastHandler: Handler? = null
 
     init {
@@ -74,7 +76,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
     private fun getCancelZone(screenW: Int, screenH: Int): Triple<Float, Float, Float> {
         val custom = profile.mobaCancel
         if (custom != null) {
-            return Triple(custom.x, custom.y, custom.radius.coerceAtLeast(50f))
+            return Triple(custom.x, custom.y, custom.radius.coerceAtLeast(55f))
         }
         val w = if (screenW > 0) screenW.toFloat() else 1920f
         val h = if (screenH > 0) screenH.toFloat() else 1080f
@@ -115,6 +117,40 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
         return Pair(aimX, aimY)
     }
 
+    private fun holdFingerOnCancelLocked(service: IInputInterface) {
+        val pid = activePid
+        if (pid < 0) return
+        val mouse = service.mouseEventHandler
+        val (cx, cy, _) = getCancelZone(mouse.width, mouse.height)
+
+        if (!overCancel) {
+            overCancel = true
+            cancelEnteredAtMs = SystemClock.uptimeMillis()
+            val midX = (lastAimX + cx) * 0.5f
+            val midY = (lastAimY + cy) * 0.5f
+            lastAimX = cx
+            lastAimY = cy
+
+            service.injectEvent(midX, midY, InputService.MOVE, pid)
+            val h = lastHandler
+            if (h != null) {
+                h.postDelayed({
+                    synchronized(lock) {
+                        if (activePid == pid && overCancel) {
+                            service.injectEvent(cx, cy, InputService.MOVE, pid)
+                        }
+                    }
+                }, 8L)
+            } else {
+                service.injectEvent(cx, cy, InputService.MOVE, pid)
+            }
+        } else {
+            lastAimX = cx
+            lastAimY = cy
+            service.injectEvent(cx, cy, InputService.MOVE, pid)
+        }
+    }
+
     fun handleEvent(
         event: KeyEvent,
         service: IInputInterface,
@@ -128,7 +164,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
 
         if (event.action == InputService.DOWN) {
             synchronized(lock) {
-                if (activeSkill?.keyCode == skill.keyCode && !cancelled) {
+                if (activeSkill?.keyCode == skill.keyCode) {
                     return true
                 }
                 if (activeSkill != null) {
@@ -140,7 +176,8 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 val pid = pidProvider.getPid(skill.keyCode)
                 activeSkill = skill
                 activePid = pid
-                cancelled = false
+                overCancel = false
+                cancelEnteredAtMs = 0L
                 lastAimX = skill.centerX
                 lastAimY = skill.centerY
 
@@ -148,7 +185,17 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
 
                 val mouse = service.mouseEventHandler
                 if (isCursorOverCancelX(mouse.x1, mouse.y1, mouse.width, mouse.height)) {
-                    performCancelLocked(service, pidProvider)
+                    if (handler != null) {
+                        handler.postDelayed({
+                            synchronized(lock) {
+                                if (activeSkill?.keyCode == skill.keyCode) {
+                                    holdFingerOnCancelLocked(service)
+                                }
+                            }
+                        }, 14L)
+                    } else {
+                        holdFingerOnCancelLocked(service)
+                    }
                     return true
                 }
 
@@ -159,7 +206,7 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 if (handler != null) {
                     handler.postDelayed({
                         synchronized(lock) {
-                            if (activeSkill?.keyCode == skill.keyCode && !cancelled) {
+                            if (activeSkill?.keyCode == skill.keyCode && !overCancel) {
                                 service.injectEvent(lastAimX, lastAimY, InputService.MOVE, pid)
                             }
                         }
@@ -174,70 +221,55 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
                 if (activeSkill?.keyCode != skill.keyCode) return true
 
                 val pid = activePid
-                val wasCancelled = cancelled
+                val wasOverCancel = overCancel
+                val enteredAt = cancelEnteredAtMs
                 val releaseX = lastAimX
                 val releaseY = lastAimY
 
                 activeSkill = null
                 activePid = -1
-                cancelled = false
+                overCancel = false
+                cancelEnteredAtMs = 0L
 
-                if (!wasCancelled) {
-                    val mouse = service.mouseEventHandler
-                    if (isCursorOverCancelX(mouse.x1, mouse.y1, mouse.width, mouse.height)) {
-                        val (cx, cy, _) = getCancelZone(mouse.width, mouse.height)
-                        service.injectEvent(cx, cy, InputService.MOVE, pid)
-                        service.injectEvent(cx, cy, InputService.UP, pid)
+                val mouse = service.mouseEventHandler
+                val isCancelRelease = wasOverCancel || isCursorOverCancelX(mouse.x1, mouse.y1, mouse.width, mouse.height)
+
+                if (isCancelRelease) {
+                    val (cx, cy, _) = getCancelZone(mouse.width, mouse.height)
+                    val dwellMs = if (wasOverCancel) SystemClock.uptimeMillis() - enteredAt else 0L
+                    service.injectEvent(cx, cy, InputService.MOVE, pid)
+
+                    val h = lastHandler
+                    if (dwellMs < 25L && h != null) {
+                        h.postDelayed({
+                            service.injectEvent(cx, cy, InputService.UP, pid)
+                            pidProvider.releasePidFor(skill.keyCode)
+                        }, 25L)
                     } else {
-                        service.injectEvent(releaseX, releaseY, InputService.MOVE, pid)
-                        service.injectEvent(releaseX, releaseY, InputService.UP, pid)
+                        service.injectEvent(cx, cy, InputService.UP, pid)
+                        pidProvider.releasePidFor(skill.keyCode)
                     }
+                } else {
+                    service.injectEvent(releaseX, releaseY, InputService.MOVE, pid)
+                    service.injectEvent(releaseX, releaseY, InputService.UP, pid)
+                    pidProvider.releasePidFor(skill.keyCode)
                 }
-                pidProvider.releasePidFor(skill.keyCode)
             }
             return true
         }
         return false
     }
 
-    private fun performCancelLocked(service: IInputInterface, pidProvider: PidProvider? = null) {
-        if (cancelled) return
-        cancelled = true
-        val pid = activePid
-        val keyCode = activeSkill?.keyCode
-        val mouse = service.mouseEventHandler
-        val (cx, cy, _) = getCancelZone(mouse.width, mouse.height)
-        lastAimX = cx
-        lastAimY = cy
-
-        service.injectEvent(cx, cy, InputService.MOVE, pid)
-        val h = lastHandler
-        if (h != null) {
-            h.postDelayed({
-                synchronized(lock) {
-                    service.injectEvent(cx, cy, InputService.UP, pid)
-                    if (keyCode != null) {
-                        pidProvider?.releasePidFor(keyCode)
-                    }
-                }
-            }, 35L)
-        } else {
-            service.injectEvent(cx, cy, InputService.UP, pid)
-            if (keyCode != null) {
-                pidProvider?.releasePidFor(keyCode)
-            }
-        }
-    }
-
     fun onMouseMove(mouseX: Int, mouseY: Int, service: IInputInterface) {
         synchronized(lock) {
             val skill = activeSkill ?: return
-            if (cancelled) return
             val mouse = service.mouseEventHandler
             if (isCursorOverCancelX(mouseX, mouseY, mouse.width, mouse.height)) {
-                performCancelLocked(service)
+                holdFingerOnCancelLocked(service)
                 return
             }
+            overCancel = false
+            cancelEnteredAtMs = 0L
             val (aimX, aimY) = computeAimPoint(skill, mouseX, mouseY, mouse.width, mouse.height)
             lastAimX = aimX
             lastAimY = aimY
@@ -247,8 +279,27 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
 
     fun cancelActiveSkill(service: IInputInterface, pidProvider: PidProvider): Boolean {
         synchronized(lock) {
-            if (activeSkill == null || cancelled) return false
-            performCancelLocked(service, pidProvider)
+            val skill = activeSkill ?: return false
+            val pid = activePid
+            val mouse = service.mouseEventHandler
+            val (cx, cy, _) = getCancelZone(mouse.width, mouse.height)
+
+            activeSkill = null
+            activePid = -1
+            overCancel = false
+            cancelEnteredAtMs = 0L
+
+            service.injectEvent(cx, cy, InputService.MOVE, pid)
+            val h = lastHandler
+            if (h != null) {
+                h.postDelayed({
+                    service.injectEvent(cx, cy, InputService.UP, pid)
+                    pidProvider.releasePidFor(skill.keyCode)
+                }, 25L)
+            } else {
+                service.injectEvent(cx, cy, InputService.UP, pid)
+                pidProvider.releasePidFor(skill.keyCode)
+            }
             return true
         }
     }
@@ -260,7 +311,8 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
             pidProvider.releasePidFor(skill.keyCode)
             activeSkill = null
             activePid = -1
-            cancelled = false
+            overCancel = false
+            cancelEnteredAtMs = 0L
         }
     }
 }
