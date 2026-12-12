@@ -133,6 +133,8 @@
     <string name="opacity">Opacity</string>
     <string name="floating_keys_size">Floating keys size</string>
     <string name="mouse_walk">Mouse walk</string>
+    <string name="moba_skill">MOBA Skill</string>
+    <string name="moba_cancel">Cancel (X)</string>
     <string name="reset">Reset</string>
 
     <!-- Import/Export functionality -->

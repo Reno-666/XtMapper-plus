@@ -27,6 +27,8 @@ internal class EditorUiComponentList : ArrayList<EditorUiComponent>() {
         R.id.mouse_right -> RightClick(callback, context, x, y)
         R.id.camera -> Camera(callback, context, x, y)
         R.id.mouse_walk -> MouseWalk(callback, context, x, y)
+        R.id.moba_skill -> MobaSkill(callback, context, x, y)
+        R.id.moba_cancel -> MobaCancel(callback, context, x, y)
         R.id.dpad -> {
             // Dpad needs a type picker before it can be added, so this branch returns null.
             Dpad(callback, context, x, y).pickType { addComponent(it) }
@@ -74,6 +76,12 @@ internal class EditorUiComponentList : ArrayList<EditorUiComponent>() {
         fun addDpads(dpadArray: Array<xtr.keymapper.keymap.element.Dpad?>) {
             for (dpad in dpadArray) {
                 if (dpad != null) add(Dpad(mCallback, context, dpad))
+            }
+        }
+
+        fun addMobaSkills(skills: ArrayList<xtr.keymapper.keymap.element.MobaSkill>) {
+            skills.forEach { skill ->
+                if (skill != null) add(MobaSkill(mCallback, context, skill))
             }
         }
     }

@@ -8,6 +8,8 @@ import xtr.keymapper.keymap.element.Camera
 import xtr.keymapper.keymap.element.Dpad
 import xtr.keymapper.keymap.element.Key
 import xtr.keymapper.keymap.element.MouseAimConfig
+import xtr.keymapper.keymap.element.MobaCancel
+import xtr.keymapper.keymap.element.MobaSkill
 import xtr.keymapper.keymap.element.MouseWalk
 import xtr.keymapper.keymap.element.ShiftKey
 import xtr.keymapper.keymap.element.SwipeKey
@@ -59,6 +61,12 @@ class KeymapProfile : Parcelable {
     var shiftKeys = ArrayList<ShiftKey>()
 
     @JvmField
+    var mobaSkills = ArrayList<MobaSkill>()
+
+    @JvmField
+    var mobaCancel: MobaCancel? = null
+
+    @JvmField
     var rightClick: Key? = null
 
     @JvmField
@@ -102,6 +110,8 @@ class KeymapProfile : Parcelable {
             keys.forEach { scaler(it) }
             swipeKeys.forEach { scaler(it) }
             shiftKeys.forEach { scaler(it) }
+            mobaSkills.forEach { scaler(it) }
+            scaler(mobaCancel)
             for (dpad in dpadArray) {
                 scaler(dpad)
             }
@@ -130,6 +140,8 @@ class KeymapProfile : Parcelable {
         if (hashMap != null) macroIdMap.putAll(hashMap as Map<String, Macro>)
         camera = parcel.readParcelable(Camera::class.java.classLoader)
         mouseWalk = parcel.readParcelable(MouseWalk::class.java.classLoader)
+        mobaSkills = parcel.createTypedArrayList(MobaSkill.CREATOR) ?: ArrayList()
+        mobaCancel = parcel.readParcelable(MobaCancel::class.java.classLoader)
         keySemantics = ProfileKeySemantics.parse(parcel.readString())
         waydroidShortcuts = ProfileShortcuts.parse(parcel.createStringArrayList().orEmpty())
     }
@@ -148,6 +160,8 @@ class KeymapProfile : Parcelable {
         dest.writeMap(macroIdMap)
         dest.writeParcelable(camera, flags)
         dest.writeParcelable(mouseWalk, flags)
+        dest.writeTypedList(mobaSkills)
+        dest.writeParcelable(mobaCancel, flags)
         dest.writeString(keySemantics.line)
         dest.writeStringList(waydroidShortcuts?.lines)
     }

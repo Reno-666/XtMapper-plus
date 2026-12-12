@@ -48,6 +48,14 @@
         android:icon="@drawable/ic_baseline_mouse_36"
         android:title="@string/mouse_walk" />
     <item
+        android:id="@+id/moba_skill"
+        android:icon="@drawable/crosshair"
+        android:title="@string/moba_skill" />
+    <item
+        android:id="@+id/moba_cancel"
+        android:icon="@android:drawable/ic_menu_close_clear_cancel"
+        android:title="@string/moba_cancel" />
+    <item
         android:id="@+id/reset"
         android:icon="@android:drawable/ic_menu_revert"
         android:title="@string/reset" />

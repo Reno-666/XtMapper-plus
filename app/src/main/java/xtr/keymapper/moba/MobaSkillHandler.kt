@@ -8,7 +8,7 @@ import xtr.keymapper.server.event.KeyEventHandler.KeyEvent
 import xtr.keymapper.server.pid.PidProvider
 import kotlin.math.hypot
 
-class MobaSkillHandler(profile: KeymapProfile) {
+class MobaSkillHandler(private val profile: KeymapProfile) {
 
     data class SkillConfig(
         val keyCode: String,
@@ -29,18 +29,26 @@ class MobaSkillHandler(profile: KeymapProfile) {
     init {
         val map = mutableMapOf<String, SkillConfig>()
 
-        // 1. SwipeKey co 2 dau cung phim (hoac dau 2 de trong) -> dung ban kinh chinh xac nguoi dung keo
+        // 1. Uu tien cac nut MOBA Skill rieng tren menu Editor
+        for (ms in profile.mobaSkills) {
+            val fullCode = if (ms.code.startsWith("KEY_")) ms.code else "KEY_${ms.code}"
+            map[fullCode] = SkillConfig(fullCode, ms.x, ms.y, ms.radius.coerceAtLeast(40f))
+        }
+
+        // 2. Ho tro them SwipeKey cung phim
         for (sk in profile.swipeKeys) {
             val c1 = sk.key1.code?.trim().orEmpty()
             val c2 = sk.key2.code?.trim().orEmpty()
             if (c1.isNotEmpty() && (c2.isEmpty() || c1 == c2)) {
                 val fullCode = if (c1.startsWith("KEY_")) c1 else "KEY_$c1"
-                val radius = hypot(sk.key2.x - sk.key1.x, sk.key2.y - sk.key1.y).coerceAtLeast(45f)
-                map[fullCode] = SkillConfig(fullCode, sk.key1.x, sk.key1.y, radius)
+                if (!map.containsKey(fullCode)) {
+                    val radius = hypot(sk.key2.x - sk.key1.x, sk.key2.y - sk.key1.y).coerceAtLeast(45f)
+                    map[fullCode] = SkillConfig(fullCode, sk.key1.x, sk.key1.y, radius)
+                }
             }
         }
 
-        // 2. Khi co MouseWalk (che do MOBA), cac phim Q/W/E/R/D/F tu dong dinh huong theo chuot
+        // 3. Fallback cho phim Q/W/E/R/D/F thuong neu da bat MouseWalk
         if (profile.mouseWalk != null) {
             val defaultSkillKeys = setOf("Q", "W", "E", "R", "D", "F")
             for (k in profile.keys) {
@@ -49,18 +57,28 @@ class MobaSkillHandler(profile: KeymapProfile) {
                 if (shortCode in defaultSkillKeys) {
                     val fullCode = "KEY_$shortCode"
                     if (!map.containsKey(fullCode)) {
-                        map[fullCode] = SkillConfig(
-                            fullCode,
-                            k.x + k.offset,
-                            k.y + k.offset,
-                            135f
-                        )
+                        map[fullCode] = SkillConfig(fullCode, k.x + k.offset, k.y + k.offset, 135f)
                     }
                 }
             }
         }
 
         skills = map
+    }
+
+    private fun getCancelZone(screenW: Int, screenH: Int): Triple<Float, Float, Float> {
+        val custom = profile.mobaCancel
+        if (custom != null) {
+            return Triple(custom.x, custom.y, custom.radius.coerceAtLeast(45f))
+        }
+        val w = if (screenW > 0) screenW.toFloat() else 1920f
+        val h = if (screenH > 0) screenH.toFloat() else 1080f
+        return Triple(w * 0.895f, h * 0.145f, 65f)
+    }
+
+    private fun isCursorOverCancelX(mouseX: Int, mouseY: Int, screenW: Int, screenH: Int): Boolean {
+        val (cx, cy, r) = getCancelZone(screenW, screenH)
+        return hypot(mouseX - cx, mouseY - cy) <= r
     }
 
     private fun computeAimPoint(
@@ -70,15 +88,25 @@ class MobaSkillHandler(profile: KeymapProfile) {
         screenW: Int,
         screenH: Int
     ): Pair<Float, Float> {
-        val heroX = (if (screenW > 0) screenW else 1920) / 2f
-        val heroY = (if (screenH > 0) screenH else 1080) / 2f
+        val w = if (screenW > 0) screenW.toFloat() else 1920f
+        val h = if (screenH > 0) screenH.toFloat() else 1080f
+        val heroX = w / 2f
+        val heroY = h / 2f
         val dx = mouseX - heroX
         val dy = mouseY - heroY
         val dist = hypot(dx, dy)
-        if (dist < 2f) return Pair(skill.centerX, skill.centerY)
 
-        val aimX = skill.centerX + (dx / dist) * skill.radius
-        val aimY = skill.centerY + (dy / dist) * skill.radius
+        if (dist < 12f) {
+            return Pair(skill.centerX, skill.centerY)
+        }
+
+        // Ty le tam chieu gan/xa theo khoang cach tu tam tuong toi con tro chuot
+        val maxScreenRange = h * 0.44f
+        val ratio = (dist / maxScreenRange).coerceIn(0.15f, 1.0f)
+        val aimDist = skill.radius * ratio
+
+        val aimX = skill.centerX + (dx / dist) * aimDist
+        val aimY = skill.centerY + (dy / dist) * aimDist
         return Pair(aimX, aimY)
     }
 
@@ -111,6 +139,11 @@ class MobaSkillHandler(profile: KeymapProfile) {
                 service.injectEvent(skill.centerX, skill.centerY, InputService.DOWN, pid)
 
                 val mouse = service.mouseEventHandler
+                if (isCursorOverCancelX(mouse.x1, mouse.y1, mouse.width, mouse.height)) {
+                    performCancelLocked(service)
+                    return true
+                }
+
                 val (aimX, aimY) = computeAimPoint(skill, mouse.x1, mouse.y1, mouse.width, mouse.height)
                 lastAimX = aimX
                 lastAimY = aimY
@@ -142,8 +175,15 @@ class MobaSkillHandler(profile: KeymapProfile) {
                 cancelled = false
 
                 if (!wasCancelled) {
-                    service.injectEvent(releaseX, releaseY, InputService.MOVE, pid)
-                    service.injectEvent(releaseX, releaseY, InputService.UP, pid)
+                    val mouse = service.mouseEventHandler
+                    if (isCursorOverCancelX(mouse.x1, mouse.y1, mouse.width, mouse.height)) {
+                        val (cx, cy, _) = getCancelZone(mouse.width, mouse.height)
+                        service.injectEvent(cx, cy, InputService.MOVE, pid)
+                        service.injectEvent(cx, cy, InputService.UP, pid)
+                    } else {
+                        service.injectEvent(releaseX, releaseY, InputService.MOVE, pid)
+                        service.injectEvent(releaseX, releaseY, InputService.UP, pid)
+                    }
                 }
                 pidProvider.releasePidFor(skill.keyCode)
             }
@@ -152,11 +192,24 @@ class MobaSkillHandler(profile: KeymapProfile) {
         return false
     }
 
+    private fun performCancelLocked(service: IInputInterface) {
+        if (cancelled) return
+        cancelled = true
+        val mouse = service.mouseEventHandler
+        val (cx, cy, _) = getCancelZone(mouse.width, mouse.height)
+        service.injectEvent(cx, cy, InputService.MOVE, activePid)
+        service.injectEvent(cx, cy, InputService.UP, activePid)
+    }
+
     fun onMouseMove(mouseX: Int, mouseY: Int, service: IInputInterface) {
         synchronized(lock) {
             val skill = activeSkill ?: return
             if (cancelled) return
             val mouse = service.mouseEventHandler
+            if (isCursorOverCancelX(mouseX, mouseY, mouse.width, mouse.height)) {
+                performCancelLocked(service)
+                return
+            }
             val (aimX, aimY) = computeAimPoint(skill, mouseX, mouseY, mouse.width, mouse.height)
             lastAimX = aimX
             lastAimY = aimY
@@ -166,18 +219,8 @@ class MobaSkillHandler(profile: KeymapProfile) {
 
     fun cancelActiveSkill(service: IInputInterface, pidProvider: PidProvider): Boolean {
         synchronized(lock) {
-            val skill = activeSkill ?: return false
-            if (cancelled) return false
-            cancelled = true
-
-            val mouse = service.mouseEventHandler
-            val w = if (mouse.width > 0) mouse.width.toFloat() else 1920f
-            val h = if (mouse.height > 0) mouse.height.toFloat() else 1080f
-            val cancelX = w * 0.89f
-            val cancelY = h * 0.15f
-
-            service.injectEvent(cancelX, cancelY, InputService.MOVE, activePid)
-            service.injectEvent(cancelX, cancelY, InputService.UP, activePid)
+            if (activeSkill == null || cancelled) return false
+            performCancelLocked(service)
             return true
         }
     }

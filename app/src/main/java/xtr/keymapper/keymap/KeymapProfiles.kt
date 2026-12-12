@@ -8,6 +8,8 @@ import xtr.keymapper.keymap.element.Camera
 import xtr.keymapper.keymap.element.Dpad
 import xtr.keymapper.keymap.element.Key
 import xtr.keymapper.keymap.element.MouseAimConfig
+import xtr.keymapper.keymap.element.MobaCancel
+import xtr.keymapper.keymap.element.MobaSkill
 import xtr.keymapper.keymap.element.MouseWalk
 import xtr.keymapper.keymap.element.ShiftKey
 import xtr.keymapper.keymap.element.SwipeKey
@@ -325,6 +327,14 @@ class KeymapProfiles @JvmOverloads constructor(
                     MouseWalk.TAG ->
                         if (data.size == 4)
                             profile.mouseWalk = MouseWalk(data)
+
+                    MobaSkill.TAG ->
+                        if (data.size >= 5)
+                            profile.mobaSkills.add(MobaSkill(data))
+
+                    MobaCancel.TAG ->
+                        if (data.size >= 3)
+                            profile.mobaCancel = MobaCancel(data)
 
                     else -> {
                         if (data.size == 4 && data[0].startsWith("KEY_")) {

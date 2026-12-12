@@ -38,6 +38,7 @@ import xtr.keymapper.Utils
 import xtr.keymapper.activity.MainActivity
 import xtr.keymapper.editor.component.Camera
 import xtr.keymapper.editor.component.Crosshair
+import xtr.keymapper.editor.component.MobaCancel
 import xtr.keymapper.editor.component.MouseWalk
 import xtr.keymapper.editor.component.RightClick
 import xtr.keymapper.keymap.KeymapConfig
@@ -481,6 +482,7 @@ class EditorUI(
         editorUiComponentFactory.addSwipeKeys(profile!!.swipeKeys)
         editorUiComponentFactory.addShiftKeys(profile!!.shiftKeys)
         editorUiComponentFactory.addDpads(profile!!.dpadArray)
+        editorUiComponentFactory.addMobaSkills(profile!!.mobaSkills)
 
         if (profile!!.mouseAimConfig != null) {
             editorUiComponents.add(Crosshair(mCallback, context, profile!!.mouseAimConfig!!))
@@ -500,6 +502,9 @@ class EditorUI(
         }
         if (profile!!.mouseWalk != null) {
             editorUiComponents.add(MouseWalk(mCallback, context, profile!!.mouseWalk))
+        }
+        if (profile!!.mobaCancel != null) {
+            editorUiComponents.add(MobaCancel(mCallback, context, profile!!.mobaCancel))
         }
     }
 

@@ -1,0 +1,101 @@
+package xtr.keymapper.editor.component
+
+import android.content.Context
+import android.view.View
+import xtr.keymapper.databinding.MobaSkillBinding
+import xtr.keymapper.editor.EditorUI
+import xtr.keymapper.editor.EditorUiComponent
+import xtr.keymapper.editor.EditorUiComponentCallback
+import xtr.keymapper.floatingkeys.MovableFrameLayout
+
+class MobaSkill private constructor(
+    callback: EditorUiComponentCallback,
+    context: Context,
+    defaultX: Float,
+    defaultY: Float,
+    saved: xtr.keymapper.keymap.element.MobaSkill?
+) : EditorUiComponent(callback, context, defaultX, defaultY) {
+
+    private var rootView: MovableFrameLayout? = null
+    private var mobaSkill: xtr.keymapper.keymap.element.MobaSkill? = null
+    private var binding: MobaSkillBinding? = null
+    private var positioned = false
+    private var pendingCenterX = defaultX
+    private var pendingCenterY = defaultY
+
+    init {
+        if (saved != null) {
+            this.mobaSkill = saved
+            addMobaSkill(saved.x, saved.y, saved.code.removePrefix("KEY_"))
+        } else {
+            addMobaSkill(defaultX, defaultY, "Q")
+        }
+    }
+
+    constructor(callback: EditorUiComponentCallback, context: Context, defaultX: Float, defaultY: Float) :
+        this(callback, context, defaultX, defaultY, null)
+
+    constructor(
+        callback: EditorUiComponentCallback,
+        context: Context,
+        saved: xtr.keymapper.keymap.element.MobaSkill
+    ) : this(callback, context, saved.x, saved.y, saved)
+
+    override fun toConfigLine(): String {
+        val view = rootView ?: return ""
+        val shortKey = binding?.keyButton?.text?.toString()?.trim()?.ifEmpty { "Q" } ?: "Q"
+        val fullCode = if (shortKey.startsWith("KEY_")) shortKey else "KEY_$shortKey"
+
+        if (!positioned) {
+            mobaSkill?.let { saved ->
+                return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode ${saved.x} ${saved.y} ${saved.radius}"
+            }
+            val params = view.layoutParams
+            val width = view.width.takeIf { it > 0 } ?: params.width
+            val height = view.height.takeIf { it > 0 } ?: params.height
+            val radius = if (width > 0 && height > 0) (width + height) / 4f else 135f
+            return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $pendingCenterX $pendingCenterY $radius"
+        }
+
+        view.finishPendingPositionAnimation()
+        val radius = ((view.pivotX + view.pivotY) / 2f).coerceAtLeast(40f)
+        val cx = view.x + radius
+        val cy = view.y + radius
+        this.mobaSkill = xtr.keymapper.keymap.element.MobaSkill(fullCode, cx, cy, radius)
+        return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $cx $cy $radius"
+    }
+
+    private fun addMobaSkill(x: Float, y: Float, keyLabel: String) {
+        binding = MobaSkillBinding.inflate(layoutInflater, callback.keysContainerView, true)
+        rootView = binding!!.root
+
+        binding!!.keyButton.text = keyLabel
+        binding!!.keyButton.setOnClickListener {
+            callback.setOnKeyListener(EditorUI.KeyInFocusListener { k ->
+                if (!k.isNullOrBlank()) {
+                    binding?.keyButton?.text = k.removePrefix("KEY_")
+                }
+            })
+        }
+        binding!!.closeButton.setOnClickListener(this::onClose)
+        binding!!.resizeHandle.setOnTouchListener(MouseWalk.ResizeableDpadView(rootView!!))
+
+        pendingCenterX = x
+        pendingCenterY = y
+        rootView!!.post {
+            val view = rootView ?: return@post
+            val currentRadius = this.mobaSkill?.radius ?: ((view.pivotX + view.pivotY) / 2f).coerceAtLeast(40f)
+            view.animateToPosition(x - currentRadius, y - currentRadius, 400L)
+            val dx = (currentRadius * 2f) - view.layoutParams.width
+            val dy = (currentRadius * 2f) - view.layoutParams.height
+            EditorUI.resizeView(view, dx.toInt(), dy.toInt())
+            positioned = true
+        }
+    }
+
+    private fun onClose(v: View) {
+        callback.removeComponent(this, rootView)
+        rootView = null
+        binding = null
+    }
+}
