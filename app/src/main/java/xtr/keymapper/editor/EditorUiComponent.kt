@@ -15,4 +15,6 @@ abstract class EditorUiComponent(
         get() = context.getSystemService(LayoutInflater::class.java)
 
     abstract fun toConfigLine(): String
+
+    open fun setDisplayOnly(displayOnly: Boolean) {}
 }

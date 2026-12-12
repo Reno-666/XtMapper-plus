@@ -506,6 +506,7 @@ class EditorUI(
         if (profile!!.mobaCancel != null) {
             editorUiComponents.add(MobaCancel(mCallback, context, profile!!.mobaCancel))
         }
+        editorUiComponents.forEach { it.setDisplayOnly(startMode == SHOW_KEYMAP_ONLY) }
     }
 
 

@@ -41,6 +41,15 @@ class MobaCancel private constructor(
         saved: xtr.keymapper.keymap.element.MobaCancel?
     ) : this(callback, context, saved!!.x, saved.y, saved)
 
+    override fun setDisplayOnly(displayOnly: Boolean) {
+        val b = binding ?: return
+        val vis = if (displayOnly) View.GONE else View.VISIBLE
+        b.closeButton.visibility = vis
+        b.resizeHandle.visibility = vis
+        b.background.alpha = if (displayOnly) 0.15f else 1.0f
+        b.label.alpha = if (displayOnly) 0.65f else 1.0f
+    }
+
     override fun toConfigLine(): String {
         val view = rootView ?: return ""
         if (!positioned) {

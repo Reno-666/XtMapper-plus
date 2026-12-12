@@ -98,25 +98,24 @@ class MobaSkillHandler(private val profile: KeymapProfile) {
         val w = if (screenW > 0) screenW.toFloat() else 1920f
         val h = if (screenH > 0) screenH.toFloat() else 1080f
 
-        // Chan tuong nam thap hon tam man hinh ~2.5% trong goc nghieng 2.5D
+        // Tam chan tuong trong Lien Quan Mobile
         val heroX = w * 0.50f
-        val heroY = h * 0.525f
+        val heroY = h * 0.52f
         val dx = mouseX - heroX
         val dy = mouseY - heroY
         val dist = hypot(dx, dy)
 
-        // Ban kinh vuot toi da tren nut chieu (~155px)
-        val fullSwipeRadius = maxOf(skill.radius * 2.5f, 155f)
+        // Ban kinh vuot toi da tren nut chieu (~142px giup vung dat chieu AoE khong bi day vuot qua chuot)
+        val fullSwipeRadius = maxOf(skill.radius * 2.25f, 142f)
 
-        // Neu chuot dat ngay tren chan tuong, giu vuot nhe 14px de khoa che do ngam thu cong (khong auto-aim ra ria)
-        if (dist < 8f) {
-            return Pair(skill.centerX, skill.centerY - 14f)
+        if (dist < 6f) {
+            return Pair(skill.centerX, skill.centerY - 10f)
         }
 
-        // Can tam 1:1 theo phoi canh mat dat 2.5D (truc doc nen ~0.78 lan truc ngang)
-        val maxCastScreenX = (h * 0.38f) / skill.sensitivity
-        val maxCastScreenY = (h * 0.295f) / skill.sensitivity
-        val ratio = hypot(dx / maxCastScreenX, dy / maxCastScreenY).coerceIn(0.08f, 1.0f)
+        // Can tam 1:1 theo phoi canh mat dat 2.5D (mo rong dai chia de chuot gan tuong thi AoE thu sat chan tuong)
+        val maxCastScreenX = (h * 0.46f) / skill.sensitivity
+        val maxCastScreenY = (h * 0.35f) / skill.sensitivity
+        val ratio = hypot(dx / maxCastScreenX, dy / maxCastScreenY).coerceIn(0.03f, 1.0f)
         val aimDist = fullSwipeRadius * ratio
 
         val aimX = skill.centerX + (dx / dist) * aimDist

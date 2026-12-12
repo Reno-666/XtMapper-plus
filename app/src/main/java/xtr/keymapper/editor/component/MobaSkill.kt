@@ -45,6 +45,18 @@ class MobaSkill private constructor(
         saved: xtr.keymapper.keymap.element.MobaSkill
     ) : this(callback, context, saved.x, saved.y, saved)
 
+    override fun setDisplayOnly(displayOnly: Boolean) {
+        val b = binding ?: return
+        val vis = if (displayOnly) View.GONE else View.VISIBLE
+        b.closeButton.visibility = vis
+        b.resizeHandle.visibility = vis
+        b.sensitivityButton.visibility = vis
+        b.background.alpha = if (displayOnly) 0.18f else 1.0f
+        b.keyButton.alpha = if (displayOnly) 0.72f else 1.0f
+        b.keyButton.isClickable = !displayOnly
+        b.keyButton.isFocusable = !displayOnly
+    }
+
     private fun formatSensitivity(value: Float): String =
         String.format(Locale.US, "%.1fx", value)
 
