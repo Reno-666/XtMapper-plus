@@ -99,13 +99,14 @@ class InputService @Throws(RemoteException::class) constructor(
         when (action) {
             UP -> input.injectTouch(MotionEvent.ACTION_UP, pointerId, 0.0f, target.x, target.y)
             DOWN -> input.injectTouch(MotionEvent.ACTION_DOWN, pointerId, 1.0f, target.x, target.y)
-            MOVE -> input.injectTouch(MotionEvent.ACTION_MOVE, pointerId, 0.0f, target.x, target.y)
+            MOVE -> input.injectTouch(MotionEvent.ACTION_MOVE, pointerId, 1.0f, target.x, target.y)
         }
     }
 
     override fun injectHoverEvent(x: Float, y: Float, pointerId: Int) {
+        if (usesHostCursor) return
         if (input.noPointersDown() && currentPointerMode == KeymapConfig.POINTER_OVERLAY)
-            input.injectTouch(MotionEvent.ACTION_HOVER_MOVE, pointerId, 1.0f, x, y)
+            input.injectTouch(MotionEvent.ACTION_HOVER_MOVE, pointerId, 0.0f, x, y)
     }
 
     override fun injectRightClickEvent(x: Float, y: Float, pointerId: Int, pressed: Boolean) {
@@ -368,21 +369,23 @@ class InputService @Throws(RemoteException::class) constructor(
     }
 
     private fun dispatchKeyboardEvent(codeName: String, action: Int, capturedByWayland: Boolean) {
-        val actionStr = if (action == DOWN) "DOWN" else "UP"
-        val line = "EV_KEY $codeName $actionStr"
         try {
             if (shouldHandleMappedKeyboardEvent(stopEvents, isKeyboardBlocked, capturedByWayland)) {
-                keyEventHandler.handleEvent(line)
+                keyEventHandler.handleDirectEvent(codeName, action)
             } else {
-                keyEventHandler.handleKeyboardShortcutEvent(line)
+                keyEventHandler.handleKeyboardShortcutDirect(codeName, action)
             }
         } catch (e: Exception) {
             XtLogger.error(RemoteService.TAG, "Error handling keyboard event", e)
         }
-        try {
-            keyListener?.invoke(line)
-        } catch (e: Exception) {
-            XtLogger.error(RemoteService.TAG, "Error invoking keyListener", e)
+        val listener = keyListener
+        if (listener != null) {
+            val actionStr = if (action == DOWN) "DOWN" else "UP"
+            try {
+                listener.invoke("EV_KEY $codeName $actionStr")
+            } catch (e: Exception) {
+                XtLogger.error(RemoteService.TAG, "Error invoking keyListener", e)
+            }
         }
     }
 
@@ -395,7 +398,7 @@ class InputService @Throws(RemoteException::class) constructor(
         try {
             for (key in keys) {
                 try {
-                    keyEventHandler.handleEvent("EV_KEY $key UP")
+                    keyEventHandler.handleDirectEvent(key, UP)
                 } catch (e: RemoteException) {
                     XtLogger.warn(RemoteService.TAG, "Client disconnected while releasing Wayland key", e)
                 }
@@ -426,7 +429,7 @@ class InputService @Throws(RemoteException::class) constructor(
     }
 
     fun onWaylandMouseEvent(line: String) {
-        val input_event = line.split("\\s+".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
+        val input_event = WHITESPACE_REGEX.split(line).dropLastWhile { it.isEmpty() }.toTypedArray()
         val value = input_event[3].toInt()
         when (input_event[2]) {
             "ABS_X" -> {
@@ -450,6 +453,7 @@ class InputService @Throws(RemoteException::class) constructor(
         const val UP = 0
         const val DOWN = 1
         const val MOVE = 2
+        private val WHITESPACE_REGEX = Regex("\\s+")
     }
 }
 

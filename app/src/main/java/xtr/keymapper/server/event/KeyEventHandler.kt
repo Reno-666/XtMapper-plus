@@ -2,6 +2,7 @@ package xtr.keymapper.server.event
 
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.os.RemoteException
 import xtr.keymapper.dpad.DpadHandler
 import xtr.keymapper.keymap.KeymapConfig
@@ -23,6 +24,8 @@ import xtr.keymapper.shiftkey.ShiftKeyHandler
 import xtr.keymapper.swipekey.SwipeKeyHandler
 
 class KeyEventHandler(private val mInput: IInputInterface) {
+    private data class IndexedKey(val index: Int, val key: Key)
+
     @JvmField
     @Volatile
     var ctrlKeyPressed = false
@@ -33,7 +36,8 @@ class KeyEventHandler(private val mInput: IInputInterface) {
     private var swipeKeyHandlers: ArrayList<SwipeKeyHandler>? = null
     private var shiftKeyHandlers: ArrayList<ShiftKeyHandler>? = null
     private var mobaSkillHandler: MobaSkillHandler? = null
-    private val pidProvider = PidProvider()
+    private var keyIndexMap: Map<String, List<IndexedKey>> = emptyMap()
+    private val pidProvider = PidProvider(PidProvider.DYNAMIC_BASE_ID)
     private var mHandlerThread: HandlerThread? = null
     private var eventHandler: Handler? = null
     private val heldModifiers = mutableSetOf<String>()
@@ -41,7 +45,7 @@ class KeyEventHandler(private val mInput: IInputInterface) {
     private val playback = mutableMapOf<String, Thread>()
 
     fun init() {
-        mHandlerThread = HandlerThread("events").also { it.start() }
+        mHandlerThread = HandlerThread("events", Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
         eventHandler = Handler(mHandlerThread!!.looper)
 
         val keymapConfig = mInput.keymapConfig
@@ -56,7 +60,14 @@ class KeyEventHandler(private val mInput: IInputInterface) {
             }
         }
 
-        // Center offset is applied non-destructively in handleEvent when injecting touch
+        val indexMap = HashMap<String, ArrayList<IndexedKey>>(profile.keys.size)
+        profile.keys.forEachIndexed { i, key ->
+            val code = key.code
+            if (!code.isNullOrEmpty()) {
+                indexMap.getOrPut(code) { ArrayList(1) }.add(IndexedKey(i, key))
+            }
+        }
+        keyIndexMap = indexMap
 
         swipeKeyHandlers = ArrayList()
         for (key in profile.swipeKeys) {
@@ -78,6 +89,7 @@ class KeyEventHandler(private val mInput: IInputInterface) {
         mobaSkillHandler?.stop(mInput, pidProvider)
         mobaSkillHandler = null
         shiftKeyHandlers = null
+        keyIndexMap = emptyMap()
         mHandlerThread?.quit()
         mHandlerThread = null
         eventHandler = null
@@ -112,9 +124,22 @@ class KeyEventHandler(private val mInput: IInputInterface) {
     @Throws(RemoteException::class)
     fun handleEvent(line: String) {
         // line: EV_KEY KEY_X DOWN
-
         val event = getEvent(line) ?: return
+        dispatchParsedEvent(event)
+    }
 
+    @Throws(RemoteException::class)
+    fun handleDirectEvent(code: String, action: Int) {
+        if (!code.startsWith("KEY_")) return
+        val event = KeyEvent().apply {
+            this.code = code
+            this.action = action
+        }
+        dispatchParsedEvent(event)
+    }
+
+    @Throws(RemoteException::class)
+    private fun dispatchParsedEvent(event: KeyEvent) {
         val keymapConfig = mInput.keymapConfig
 
         detectCtrlAltKeys(event)
@@ -131,18 +156,29 @@ class KeyEventHandler(private val mInput: IInputInterface) {
             dpadHandler?.handleEvent(event.code, event.action)
         }
 
-        if (event.code == "KEY_S" && event.action == InputService.DOWN) {
-            mInput.mouseEventHandler.stopMouseWalk()
+        if (event.action == InputService.DOWN) {
+            if (event.code == "KEY_S") {
+                // League-style Stop: halt movement, cancel aimed skill, and release camera pan
+                mInput.mouseEventHandler.stopMouseWalk()
+                mInput.mouseEventHandler.stopCameraPan()
+                mobaSkillHandler?.cancelActiveSkill(mInput, pidProvider)
+            } else if (event.code == "KEY_SPACE") {
+                // Center camera back to hero immediately if panning the map
+                mInput.mouseEventHandler.stopCameraPan()
+            }
         }
 
         if (mobaSkillHandler?.handleEvent(event, mInput, pidProvider, eventHandler) == true) {
             return
         }
 
-        val keyList = mInput.keymapProfile.keys
-        keyList.withIndex().forEach { (i, key) ->
-            if (event.code == key.code)
-                mInput.injectEvent(key.x + key.offset, key.y + key.offset, event.action, i)
+        val mappedKeys = keyIndexMap[event.code]
+        if (mappedKeys != null) {
+            for (i in 0 until mappedKeys.size) {
+                val entry = mappedKeys[i]
+                val key = entry.key
+                mInput.injectEvent(key.x + key.offset, key.y + key.offset, event.action, entry.index)
+            }
         }
 
         swipeKeyHandlers?.forEach { swipeKeyHandler ->
@@ -154,22 +190,24 @@ class KeyEventHandler(private val mInput: IInputInterface) {
         }
 
         val macroIdMap = mInput.keymapProfile.macroIdMap
-        val native = keymapConfig.usePhysicalWaylandShortcuts
-        if (!native || event.action == InputService.DOWN)
-            macroIdMap.forEach { (macroId, macro) ->
-                if (event.code != "KEY_" + macro.triggerKey) return@forEach
-                if (native) {
-                    startCancellableMacro(macroId, macro)
-                } else {
-                    Thread {
-                        try {
-                            macro.runMacro(mInput, pidProvider.getPid(macroId))
-                        } finally {
-                            pidProvider.releasePidFor(macroId)
-                        }
-                    }.start()
+        if (macroIdMap.isNotEmpty()) {
+            val native = keymapConfig.usePhysicalWaylandShortcuts
+            if (!native || event.action == InputService.DOWN)
+                macroIdMap.forEach { (macroId, macro) ->
+                    if (event.code != "KEY_" + macro.triggerKey) return@forEach
+                    if (native) {
+                        startCancellableMacro(macroId, macro)
+                    } else {
+                        Thread {
+                            try {
+                                macro.runMacro(mInput, pidProvider.getPid(macroId))
+                            } finally {
+                                pidProvider.releasePidFor(macroId)
+                            }
+                        }.start()
+                    }
                 }
-            }
+        }
     }
 
     private fun startCancellableMacro(id: String, macro: Macro) {
@@ -217,7 +255,7 @@ class KeyEventHandler(private val mInput: IInputInterface) {
     private fun getEvent(line: String): KeyEvent? {
         val event = KeyEvent()
         // line: EV_KEY KEY_X DOWN (or with device prefix e.g. /dev/input/eventX: EV_KEY KEY_X DOWN)
-        val tokens = line.split("\\s+".toRegex()).filter { it.isNotEmpty() }
+        val tokens = WHITESPACE_REGEX.split(line).filter { it.isNotEmpty() }
         val evIndex = tokens.indexOf("EV_KEY")
         if (evIndex == -1 || evIndex + 2 >= tokens.size) return null
         event.code = tokens[evIndex + 1]
@@ -272,6 +310,17 @@ class KeyEventHandler(private val mInput: IInputInterface) {
         }
     }
 
+    @Throws(RemoteException::class)
+    fun handleKeyboardShortcutDirect(code: String, action: Int) {
+        if (!code.startsWith("KEY_")) return
+        val event = KeyEvent().apply {
+            this.code = code
+            this.action = action
+        }
+        detectCtrlAltKeys(event)
+        if (event.action == InputService.DOWN) handleKeyboardShortcuts(event.code)
+    }
+
     private fun handleMouseAimAndCamera(keycode: String, action: Int) {
         val keymapConfig = mInput.keymapConfig
         if (keycode == keymapConfig.mouseAimShortcutKey) {
@@ -298,4 +347,11 @@ class KeyEventHandler(private val mInput: IInputInterface) {
         return mobaSkillHandler?.cancelActiveSkill(mInput, pidProvider) ?: false
     }
 
+    fun isMobaSkillActive(): Boolean {
+        return mobaSkillHandler?.isSkillActive() ?: false
+    }
+
+    companion object {
+        private val WHITESPACE_REGEX = Regex("\\s+")
+    }
 }

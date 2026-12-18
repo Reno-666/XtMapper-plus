@@ -7,6 +7,7 @@ import xtr.keymapper.editor.EditorUI
 import xtr.keymapper.editor.EditorUiComponent
 import xtr.keymapper.editor.EditorUiComponentCallback
 import xtr.keymapper.floatingkeys.MovableFrameLayout
+import xtr.keymapper.keymap.element.MobaSkill as MobaSkillElement
 import java.util.Locale
 
 class MobaSkill private constructor(
@@ -14,18 +15,24 @@ class MobaSkill private constructor(
     context: Context,
     defaultX: Float,
     defaultY: Float,
-    saved: xtr.keymapper.keymap.element.MobaSkill?
+    saved: MobaSkillElement?
 ) : EditorUiComponent(callback, context, defaultX, defaultY) {
 
     private var rootView: MovableFrameLayout? = null
-    private var mobaSkill: xtr.keymapper.keymap.element.MobaSkill? = null
+    private var mobaSkill: MobaSkillElement? = null
     private var binding: MobaSkillBinding? = null
     private var positioned = false
     private var pendingCenterX = defaultX
     private var pendingCenterY = defaultY
     private var sensitivity = saved?.sensitivity ?: 1.0f
+    private var castMode = MobaSkillElement.normalizeCastMode(saved?.castMode ?: MobaSkillElement.CAST_MODE_INDICATOR)
 
     private val sensitivitySteps = listOf(0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.25f, 1.4f, 1.6f)
+    private val castModeSteps = listOf(
+        MobaSkillElement.CAST_MODE_INDICATOR,
+        MobaSkillElement.CAST_MODE_QUICK,
+        MobaSkillElement.CAST_MODE_TAP
+    )
 
     init {
         if (saved != null) {
@@ -42,7 +49,7 @@ class MobaSkill private constructor(
     constructor(
         callback: EditorUiComponentCallback,
         context: Context,
-        saved: xtr.keymapper.keymap.element.MobaSkill
+        saved: MobaSkillElement
     ) : this(callback, context, saved.x, saved.y, saved)
 
     override fun setDisplayOnly(displayOnly: Boolean) {
@@ -51,6 +58,7 @@ class MobaSkill private constructor(
         b.closeButton.visibility = vis
         b.resizeHandle.visibility = vis
         b.sensitivityButton.visibility = vis
+        b.castModeButton.visibility = vis
         b.background.alpha = if (displayOnly) 0.18f else 1.0f
         b.keyButton.alpha = if (displayOnly) 0.72f else 1.0f
         b.keyButton.isClickable = !displayOnly
@@ -67,21 +75,21 @@ class MobaSkill private constructor(
 
         if (!positioned) {
             mobaSkill?.let { saved ->
-                return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode ${saved.x} ${saved.y} ${saved.radius} $sensitivity"
+                return "${MobaSkillElement.TAG} $fullCode ${saved.x} ${saved.y} ${saved.radius} $sensitivity $castMode"
             }
             val params = view.layoutParams
             val width = view.width.takeIf { it > 0 } ?: params.width
             val height = view.height.takeIf { it > 0 } ?: params.height
             val radius = if (width > 0 && height > 0) (width + height) / 4f else 135f
-            return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $pendingCenterX $pendingCenterY $radius $sensitivity"
+            return "${MobaSkillElement.TAG} $fullCode $pendingCenterX $pendingCenterY $radius $sensitivity $castMode"
         }
 
         view.finishPendingPositionAnimation()
         val radius = ((view.pivotX + view.pivotY) / 2f).coerceAtLeast(40f)
         val cx = view.x + radius
         val cy = view.y + radius
-        this.mobaSkill = xtr.keymapper.keymap.element.MobaSkill(fullCode, cx, cy, radius, sensitivity)
-        return "${xtr.keymapper.keymap.element.MobaSkill.TAG} $fullCode $cx $cy $radius $sensitivity"
+        this.mobaSkill = MobaSkillElement(fullCode, cx, cy, radius, sensitivity, castMode)
+        return "${MobaSkillElement.TAG} $fullCode $cx $cy $radius $sensitivity $castMode"
     }
 
     private fun addMobaSkill(x: Float, y: Float, keyLabel: String) {
@@ -95,6 +103,13 @@ class MobaSkill private constructor(
                     binding?.keyButton?.text = k.removePrefix("KEY_")
                 }
             })
+        }
+
+        binding!!.castModeButton.text = MobaSkillElement.castModeLabel(castMode)
+        binding!!.castModeButton.setOnClickListener {
+            val idx = castModeSteps.indexOf(castMode)
+            castMode = castModeSteps[(idx + 1) % castModeSteps.size]
+            binding?.castModeButton?.text = MobaSkillElement.castModeLabel(castMode)
         }
 
         binding!!.sensitivityButton.text = formatSensitivity(sensitivity)

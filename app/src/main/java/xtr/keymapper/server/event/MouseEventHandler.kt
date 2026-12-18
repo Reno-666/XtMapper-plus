@@ -13,6 +13,7 @@ import xtr.keymapper.log.XtLogger
 import xtr.keymapper.keymap.KeymapConfig
 import xtr.keymapper.keymap.KeymapProfile
 import xtr.keymapper.keymap.element.Key
+import xtr.keymapper.moba.MobaCameraHandler
 import xtr.keymapper.mouse.MouseAimHandler
 import xtr.keymapper.mouse.MousePinchZoom
 import xtr.keymapper.mouse.MouseWalkHandler
@@ -65,6 +66,7 @@ class MouseEventHandler(private val mInput: IInputInterface) {
     @Volatile
     private var rmbHeld = false
     private var mouseWalkHandler: MouseWalkHandler? = null
+    private var mobaCameraHandler: MobaCameraHandler? = null
 
     internal var canActivateAim: () -> Boolean = { true }
 
@@ -113,8 +115,13 @@ class MouseEventHandler(private val mInput: IInputInterface) {
             mouseAimHandler = MouseAimHandler(profile.mouseAimConfig!!)
         if (profile.camera != null)
             mouseCameraHandler = MouseAimHandler(profile.camera!!)
-        if (profile.mouseWalk != null)
+        if (profile.mouseWalk != null) {
             mouseWalkHandler = MouseWalkHandler(profile.mouseWalk!!)
+            mobaCameraHandler = MobaCameraHandler(profile.camera)
+        } else {
+            mouseWalkHandler = null
+            mobaCameraHandler = null
+        }
 
         this.rightClick = profile.rightClick
 
@@ -127,6 +134,10 @@ class MouseEventHandler(private val mInput: IInputInterface) {
             it.setDimensions(width, height)
         }
         mouseWalkHandler?.let {
+            it.setInterface(mInput)
+            it.setDimensions(width, height)
+        }
+        mobaCameraHandler?.let {
             it.setInterface(mInput)
             it.setDimensions(width, height)
         }
@@ -147,14 +158,18 @@ class MouseEventHandler(private val mInput: IInputInterface) {
             y1 = maxOf(0, minOf(height, y1))
         }
 
+        val cameraPanning = mobaCameraHandler?.isActive == true
         if (pointer_down) {
             mInput.injectEvent(x1.toFloat(), y1.toFloat(), InputService.MOVE, pointerId)
-        } else {
+        } else if (!rmbHeld && !cameraPanning && !mInput.keyEventHandler.isMobaSkillActive()) {
             mInput.injectHoverEvent(x1.toFloat(), y1.toFloat(), pointerId)
         }
 
         if (rmbHeld && mouseWalkHandler != null) {
             mouseWalkHandler!!.onCursorPosition(x1, y1)
+        }
+        if (cameraPanning) {
+            mobaCameraHandler?.onMouseMove(x1, y1)
         }
         mInput.keyEventHandler.onMousePositionChanged(x1, y1)
 
@@ -167,17 +182,22 @@ class MouseEventHandler(private val mInput: IInputInterface) {
         mouseWalkHandler?.stop()
     }
 
+    fun stopCameraPan() {
+        mobaCameraHandler?.stop()
+    }
+
     private fun handleRightClick(value: Int): Boolean {
         if (value == 1) {
-            if (mInput.keyEventHandler.cancelActiveMobaSkill()) {
-                return true
-            }
+            val cancelledSkill = mInput.keyEventHandler.cancelActiveMobaSkill()
             if (mouseWalkHandler != null) {
                 if (mouseAimOrCameraHandler != null && mouseAimActive) {
                     triggerMouseAimOrCamera(mouseAimOrCameraHandler)
                 }
+                // League-style: right-click cancels aimed Indicator skill AND immediately walks there
                 rmbHeld = true
                 mouseWalkHandler!!.moveTo(x1, y1, continuousHold = true)
+                return true
+            } else if (cancelledSkill) {
                 return true
             } else if (mInput.keymapConfig.rightClickMouseAim)
                 return triggerMouseAim()
@@ -204,6 +224,25 @@ class MouseEventHandler(private val mInput: IInputInterface) {
             mouseAimOrCameraHandler!!.handleEvent(code, value) { c, v -> handleMouseEvent(c, v) }
         } else {
             handleMouseEvent(code, value)
+        }
+    }
+
+    internal fun handleRelativeMove(dx: Int, dy: Int) {
+        if (mouseAimOrCameraHandler != null && mouseAimActive) {
+            if (dx != 0) mouseAimOrCameraHandler!!.handleEvent(REL_X, dx) { c, v -> handleMouseEvent(c, v) }
+            if (dy != 0) mouseAimOrCameraHandler!!.handleEvent(REL_Y, dy) { c, v -> handleMouseEvent(c, v) }
+            return
+        }
+        val keymapConfig = mInput.keymapConfig
+        if (mInput.keyEventHandler.ctrlKeyPressed && pointer_down && keymapConfig.ctrlDragMouseGesture) {
+            if (dx != 0 && pinchZoom != null) pointer_down = pinchZoom!!.handleEvent(REL_X, dx)
+            if (dy != 0 && pinchZoom != null) pointer_down = pinchZoom!!.handleEvent(REL_Y, dy)
+            return
+        }
+        val scaledDx = (dx * sensitivity).toInt()
+        val scaledDy = (dy * sensitivity).toInt()
+        if (scaledDx != 0 || scaledDy != 0) {
+            updatePositionAndInject(scaledDx, scaledDy)
         }
     }
 
@@ -234,12 +273,22 @@ class MouseEventHandler(private val mInput: IInputInterface) {
             BTN_RIGHT -> if (!handleRightClick(value)) {
                 mInput.injectRightClickEvent(x1.toFloat(), y1.toFloat(), pointerId, value == 1)
             }
-            BTN_EXTRA, BTN_SIDE, BTN_MIDDLE -> if (value == 1 && Objects.equals(mInput.keymapConfig.mouseAimShortcutKey, "KEY_MMB")) {
-                triggerMouseAim()
-            } else if (value == 1 && Objects.equals(mInput.keymapProfile.camera?.triggerKeyCode, "KEY_MMB")) {
-                triggerCamera()
-            } else {
-                mInput.injectMiddleClickEvent(x1.toFloat(), y1.toFloat(), pointerId, value == 1)
+            BTN_EXTRA, BTN_SIDE, BTN_MIDDLE -> {
+                val mmbBoundToAim = Objects.equals(mInput.keymapConfig.mouseAimShortcutKey, "KEY_MMB")
+                val mmbBoundToCamera = Objects.equals(mInput.keymapProfile.camera?.triggerKeyCode, "KEY_MMB")
+                if (value == 1 && mmbBoundToAim) {
+                    triggerMouseAim()
+                } else if (value == 1 && mmbBoundToCamera) {
+                    triggerCamera()
+                } else if (code == BTN_MIDDLE && mobaCameraHandler != null && !mmbBoundToAim && !mmbBoundToCamera) {
+                    if (value == 1) {
+                        mobaCameraHandler!!.startPan(x1, y1)
+                    } else {
+                        mobaCameraHandler!!.stop()
+                    }
+                } else if (!mmbBoundToAim && !mmbBoundToCamera) {
+                    mInput.injectMiddleClickEvent(x1.toFloat(), y1.toFloat(), pointerId, value == 1)
+                }
             }
             REL_WHEEL -> if (mInput.keyEventHandler.ctrlKeyPressed && keymapConfig.ctrlMouseWheelZoom) {
                 val zoom = scrollZoomHandler ?: MouseWheelZoom(mInput).also { scrollZoomHandler = it }
@@ -262,13 +311,17 @@ class MouseEventHandler(private val mInput: IInputInterface) {
 
     fun evAbsY(y: Int) {
         y1 = maxOf(0, minOf(height, y))
+        val cameraPanning = mobaCameraHandler?.isActive == true
         if (pointer_down) {
             mInput.injectEvent(x1.toFloat(), y1.toFloat(), InputService.MOVE, pointerId)
-        } else {
+        } else if (!rmbHeld && !cameraPanning && !mInput.keyEventHandler.isMobaSkillActive()) {
             mInput.injectHoverEvent(x1.toFloat(), y1.toFloat(), pointerId)
         }
         if (rmbHeld && mouseWalkHandler != null) {
             mouseWalkHandler!!.onCursorPosition(x1, y1)
+        }
+        if (cameraPanning) {
+            mobaCameraHandler?.onMouseMove(x1, y1)
         }
         mInput.keyEventHandler.onMousePositionChanged(x1, y1)
         mInput.moveCursorY(y1)
@@ -276,13 +329,17 @@ class MouseEventHandler(private val mInput: IInputInterface) {
 
     fun evAbsX(x: Int) {
         x1 = maxOf(0, minOf(width, x))
+        val cameraPanning = mobaCameraHandler?.isActive == true
         if (pointer_down) {
             mInput.injectEvent(x1.toFloat(), y1.toFloat(), InputService.MOVE, pointerId)
-        } else {
+        } else if (!rmbHeld && !cameraPanning && !mInput.keyEventHandler.isMobaSkillActive()) {
             mInput.injectHoverEvent(x1.toFloat(), y1.toFloat(), pointerId)
         }
         if (rmbHeld && mouseWalkHandler != null) {
             mouseWalkHandler!!.onCursorPosition(x1, y1)
+        }
+        if (cameraPanning) {
+            mobaCameraHandler?.onMouseMove(x1, y1)
         }
         mInput.keyEventHandler.onMousePositionChanged(x1, y1)
         mInput.moveCursorX(x1)
@@ -297,6 +354,7 @@ class MouseEventHandler(private val mInput: IInputInterface) {
         mouseAimActive = false
         rmbHeld = false
         mouseWalkHandler?.stop()
+        mobaCameraHandler?.stop()
         pointer_down = false
         pinchZoom = null
     }
@@ -309,6 +367,8 @@ class MouseEventHandler(private val mInput: IInputInterface) {
         rmbHeld = false
         mouseWalkHandler?.shutdown()
         mouseWalkHandler = null
+        mobaCameraHandler?.stop()
+        mobaCameraHandler = null
     }
 
     companion object {

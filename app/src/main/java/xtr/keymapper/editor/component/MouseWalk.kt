@@ -43,6 +43,15 @@ class MouseWalk private constructor(
         addMouseWalk(mouseWalk.x, mouseWalk.y)
     }
 
+    override fun setDisplayOnly(displayOnly: Boolean) {
+        val b = binding ?: return
+        val vis = if (displayOnly) View.GONE else View.VISIBLE
+        b.closeButton.visibility = vis
+        b.resizeHandle.visibility = vis
+        b.background.alpha = if (displayOnly) 0.15f else 1.0f
+        b.icon.alpha = if (displayOnly) 0.45f else 1.0f
+    }
+
     override fun toConfigLine(): String {
         val view = rootView!!
         if (!positioned) {

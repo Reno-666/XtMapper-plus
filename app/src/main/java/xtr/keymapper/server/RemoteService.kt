@@ -83,6 +83,17 @@ class RemoteService @JvmOverloads constructor(
     private var waylandWantsLock = false
     private var waylandWidth = 0
     private var waylandHeight = 0
+    private val waylandMotionLock = Any()
+    private var pendingAbsGeneration = -1L
+    private var pendingAbsX = 0.0
+    private var pendingAbsY = 0.0
+    private var hasPendingAbs = false
+    private var pendingRelGeneration = -1L
+    private var pendingRelX = 0.0
+    private var pendingRelY = 0.0
+    private var hasPendingRel = false
+    private var waylandMotionDrainScheduled = false
+    private val drainWaylandMotionRunnable = Runnable { flushPendingWaylandMotionOnMain() }
     private val mouseDeviceCoalescer = MouseDeviceCoalescer(
         schedule = { task ->
             if (!mHandler.post { task() }) {
@@ -253,11 +264,68 @@ class RemoteService @JvmOverloads constructor(
         evdevReader = null
     }
 
+    private fun clearPendingWaylandMotion() {
+        synchronized(waylandMotionLock) {
+            hasPendingAbs = false
+            hasPendingRel = false
+        }
+    }
+
+    private fun syncWaylandPointerLockOnMain(service: InputService) {
+        val wantsLock = service.mouseEventHandler.mouseAimActive
+        if (!service.stopEvents && wantsLock != waylandWantsLock) {
+            waylandWantsLock = wantsLock
+            waylandCapture?.setVisible(true, waylandGeneration, wantsLock, waylandWidth, waylandHeight)
+        }
+    }
+
+    private fun flushPendingWaylandMotionOnMain() {
+        val absValid: Boolean
+        val absGen: Long
+        val absX: Double
+        val absY: Double
+        val relValid: Boolean
+        val relGen: Long
+        val relX: Double
+        val relY: Double
+        synchronized(waylandMotionLock) {
+            waylandMotionDrainScheduled = false
+            absValid = hasPendingAbs
+            absGen = pendingAbsGeneration
+            absX = pendingAbsX
+            absY = pendingAbsY
+            hasPendingAbs = false
+            relValid = hasPendingRel
+            relGen = pendingRelGeneration
+            relX = pendingRelX
+            relY = pendingRelY
+            hasPendingRel = false
+        }
+        val service = mInputService.get() ?: return
+        if (service.stopEvents || waylandState and WaylandCaptureNative.MAPPED == 0) return
+        if (waylandState and WaylandCaptureNative.POINTER_FOCUS == 0) return
+        if (absValid && absGen == waylandGeneration && !waylandWantsLock) {
+            service.mouseEventHandler.absolutePosition(
+                (absX.coerceIn(0.0, 1.0) * (waylandWidth - 1)).roundToInt(),
+                (absY.coerceIn(0.0, 1.0) * (waylandHeight - 1)).roundToInt(),
+            )
+        }
+        if (relValid && relGen == waylandGeneration && waylandState and WaylandCaptureNative.POINTER_LOCKED != 0) {
+            val rx = relX.roundToInt()
+            val ry = relY.roundToInt()
+            if (rx != 0 || ry != 0) {
+                service.mouseEventHandler.handleRelativeMove(rx, ry)
+            }
+        }
+        syncWaylandPointerLockOnMain(service)
+    }
+
     private fun initWaylandCapture(fd: Int) {
         waylandCapture = WaylandCaptureNative(fd, object : WaylandCaptureNative.Callback {
             override fun onState(generation: Long, state: Int) {
                 mHandler.post {
                     if (state == WaylandCaptureNative.DISCONNECTED) {
+                        clearPendingWaylandMotion()
                         if (waylandCapture != null) terminateWaydroidDaemon(clientAlive = true, disconnected = true)
                         return@post
                     }
@@ -270,6 +338,7 @@ class RemoteService @JvmOverloads constructor(
                         if (service != null && !service.stopEvents &&
                             lostWaydroidKeyboardFocus(previous, state)
                         ) {
+                            clearPendingWaylandMotion()
                             stopServer(exitProcess = false)
                             try {
                                 service.callback.onWaydroidCaptureFocusLost()
@@ -281,6 +350,7 @@ class RemoteService @JvmOverloads constructor(
                         val lostRequestedLock = waylandWantsLock &&
                             lost and WaylandCaptureNative.POINTER_LOCKED != 0
                         if (lost and WAYLAND_INPUT_FOCUS != 0 || lostRequestedLock) {
+                            clearPendingWaylandMotion()
                             service?.releaseWaylandEvents()
                             if (waylandWantsLock && state and WaylandCaptureNative.MAPPED != 0) {
                                 waylandWantsLock = false
@@ -292,7 +362,42 @@ class RemoteService @JvmOverloads constructor(
             }
 
             override fun onEvent(generation: Long, type: Int, code: Int, x: Double, y: Double) {
+                when (type) {
+                    WaylandCaptureNative.ABSOLUTE -> {
+                        val shouldPost: Boolean
+                        synchronized(waylandMotionLock) {
+                            pendingAbsGeneration = generation
+                            pendingAbsX = x
+                            pendingAbsY = y
+                            hasPendingAbs = true
+                            shouldPost = !waylandMotionDrainScheduled
+                            if (shouldPost) waylandMotionDrainScheduled = true
+                        }
+                        if (shouldPost) mHandler.post(drainWaylandMotionRunnable)
+                        return
+                    }
+                    WaylandCaptureNative.RELATIVE -> {
+                        val shouldPost: Boolean
+                        synchronized(waylandMotionLock) {
+                            if (hasPendingRel && pendingRelGeneration == generation) {
+                                pendingRelX += x
+                                pendingRelY += y
+                            } else {
+                                pendingRelGeneration = generation
+                                pendingRelX = x
+                                pendingRelY = y
+                                hasPendingRel = true
+                            }
+                            shouldPost = !waylandMotionDrainScheduled
+                            if (shouldPost) waylandMotionDrainScheduled = true
+                        }
+                        if (shouldPost) mHandler.post(drainWaylandMotionRunnable)
+                        return
+                    }
+                }
                 mHandler.post {
+                    // Flush latest pointer position first so clicks/skills always aim at the freshest cursor.
+                    flushPendingWaylandMotionOnMain()
                     if (generation != waylandGeneration) return@post
                     val service = mInputService.get() ?: return@post
                     if (service.stopEvents || waylandState and WaylandCaptureNative.MAPPED == 0) return@post
@@ -305,23 +410,9 @@ class RemoteService @JvmOverloads constructor(
                     when (type) {
                         WaylandCaptureNative.KEY -> service.onWaylandKey(code, x != 0.0)
                         WaylandCaptureNative.BUTTON -> service.onWaylandButton(code, x != 0.0)
-                        WaylandCaptureNative.ABSOLUTE -> if (!waylandWantsLock) {
-                            service.mouseEventHandler.absolutePosition(
-                                (x.coerceIn(0.0, 1.0) * (waylandWidth - 1)).roundToInt(),
-                                (y.coerceIn(0.0, 1.0) * (waylandHeight - 1)).roundToInt(),
-                            )
-                        }
-                        WaylandCaptureNative.RELATIVE -> if (waylandState and WaylandCaptureNative.POINTER_LOCKED != 0) {
-                            service.sendMouseEvent(InputEventCodes.REL_X, x.roundToInt())
-                            service.sendMouseEvent(InputEventCodes.REL_Y, y.roundToInt())
-                        }
                         WaylandCaptureNative.SCROLL -> service.sendMouseEvent(InputEventCodes.REL_WHEEL, y.roundToInt())
                     }
-                    val wantsLock = service.mouseEventHandler.mouseAimActive
-                    if (!service.stopEvents && wantsLock != waylandWantsLock) {
-                        waylandWantsLock = wantsLock
-                        waylandCapture?.setVisible(true, waylandGeneration, wantsLock, waylandWidth, waylandHeight)
-                    }
+                    syncWaylandPointerLockOnMain(service)
                 }
             }
         })
@@ -329,6 +420,7 @@ class RemoteService @JvmOverloads constructor(
 
     private fun setWaylandVisible(visible: Boolean, service: InputService?) {
         val capture = waylandCapture ?: return
+        clearPendingWaylandMotion()
         waylandGeneration++
         waylandState = 0
         waylandWantsLock = visible && service?.mouseEventHandler?.mouseAimActive == true

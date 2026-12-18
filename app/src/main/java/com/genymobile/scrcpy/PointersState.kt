@@ -18,6 +18,13 @@ class PointersState {
         pointers.clear()
     }
 
+    fun hasActivePointers(): Boolean {
+        for (i in 0 until pointers.size) {
+            if (!pointers[i].isUp) return true
+        }
+        return false
+    }
+
     fun getPointerIndex(id: Long): Int {
         val index = indexOf(id)
         if (index != -1) {
@@ -46,9 +53,8 @@ class PointersState {
             // id 0 is reserved for mouse events
             props[i]!!.id = pointer.localId
 
-            val point = pointer.point!!
-            coords[i]!!.x = point.x
-            coords[i]!!.y = point.y
+            coords[i]!!.x = pointer.x
+            coords[i]!!.y = pointer.y
             coords[i]!!.pressure = pointer.pressure
         }
         cleanUp()

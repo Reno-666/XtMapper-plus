@@ -18,20 +18,23 @@ import xtr.keymapper.server.pid.PointerId
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
-class MouseAimHandler(private val config: MouseAimConfig) {
+class MouseAimHandler(
+    private val config: MouseAimConfig,
+    private val pointerIdAim: Int = PointerId.pid2.id
+) {
     private var currentX = config.xCenter
     private var currentY = config.yCenter
     private val area = RectF()
     private lateinit var service: IInputInterface
     private val pointerIdMouse = PointerId.pid1.id
-    private val pointerIdAim = PointerId.pid2.id
     private val mHandler = Handler(Looper.getMainLooper())
 
     constructor(camera: Camera) : this(
         MouseAimConfig(
             camera.x, camera.y, 0F, 0F, 0F, 0F, true,
             camera.xSensitivity, camera.ySensitivity, false
-        )
+        ),
+        PointerId.pid3.id
     )
 
     fun setInterface(input: IInputInterface) {
