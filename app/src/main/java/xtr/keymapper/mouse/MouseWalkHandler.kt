@@ -24,10 +24,7 @@ class MouseWalkHandler(private val config: MouseWalk) {
 
     private val lock = Any()
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "xtmapper-mousewalk").apply {
-            isDaemon = true
-            priority = Thread.MAX_PRIORITY
-        }
+        Thread(r, "xtmapper-mousewalk").apply { isDaemon = true }
     }
     private var stopTask: ScheduledFuture<*>? = null
     private var walkSequence: Long = 0L

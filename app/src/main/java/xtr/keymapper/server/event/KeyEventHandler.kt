@@ -2,7 +2,6 @@ package xtr.keymapper.server.event
 
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.Process
 import android.os.RemoteException
 import xtr.keymapper.dpad.DpadHandler
 import xtr.keymapper.keymap.KeymapConfig
@@ -45,7 +44,7 @@ class KeyEventHandler(private val mInput: IInputInterface) {
     private val playback = mutableMapOf<String, Thread>()
 
     fun init() {
-        mHandlerThread = HandlerThread("events", Process.THREAD_PRIORITY_URGENT_DISPLAY).also { it.start() }
+        mHandlerThread = HandlerThread("events").also { it.start() }
         eventHandler = Handler(mHandlerThread!!.looper)
 
         val keymapConfig = mInput.keymapConfig

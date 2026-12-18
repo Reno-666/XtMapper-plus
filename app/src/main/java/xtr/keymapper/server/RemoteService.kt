@@ -1052,7 +1052,7 @@ class RemoteService @JvmOverloads constructor(
 
     companion object {
         // Keep the version distinct from daemons without terminal capture notifications.
-        internal const val PROTOCOL_VERSION = BuildConfig.VERSION_CODE + 10_000_003
+        internal const val PROTOCOL_VERSION = BuildConfig.VERSION_CODE + 10_000_004
         const val TAG = "xtmapper-server"
         private const val WAYLAND_INPUT_FOCUS = WaylandCaptureNative.MAPPED or
             WaylandCaptureNative.KEYBOARD_FOCUS or WaylandCaptureNative.POINTER_FOCUS
