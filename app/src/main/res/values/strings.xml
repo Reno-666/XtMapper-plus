@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name" translatable="false">XtMapper</string>
+    <string name="app_name" translatable="false">XtMapper Plus</string>
     <string name="logs">Logs</string>
     <string name="logs_access_needed">All-files access is needed to save public log files in the fixed folder below. Currently this app logs to Logcat only. You can keep using the app without granting access.</string>
     <string name="logs_grant_access">Grant access</string>
@@ -151,7 +151,7 @@
     <string name="touch_jitter">Touch Coordinate Jitter</string>
     <string name="touch_jitter_spread">Touch Jitter Spread</string>
     <string name="touch_jitter_spread_px">Touch jitter spread: %d px</string>
-    <string name="quick_settings_tile_name">XtMapper</string>
+    <string name="quick_settings_tile_name">XtMapper Plus</string>
     <string name="input_mode_changed">Input Mode: %1$s</string>
     <string name="block_keyboard_input">Block raw keyboard input</string>
     <string name="block_keyboard">Block Keyboard</string>

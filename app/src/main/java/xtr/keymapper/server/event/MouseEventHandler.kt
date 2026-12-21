@@ -197,24 +197,31 @@ class MouseEventHandler(private val mInput: IInputInterface) {
                 rmbHeld = true
                 mouseWalkHandler!!.moveTo(x1, y1, continuousHold = true)
                 return true
-            } else if (cancelledSkill) {
-                return true
-            } else if (mInput.keymapConfig.rightClickMouseAim)
-                return triggerMouseAim()
-            else if (Objects.equals(mInput.keymapConfig.mouseAimShortcutKey, "KEY_RMB"))
-                return triggerMouseAim()
-        } else if (value == 0) {
-            if (rmbHeld && mouseWalkHandler != null) {
-                rmbHeld = false
-                mouseWalkHandler!!.onRightButtonRelease(x1, y1)
-                return true
-            } else if (rightClick != null) {
-                mInput.injectEvent(rightClick!!.x, rightClick!!.y, value, pointerId)
+            }
+            if (rightClick != null) {
+                mInput.injectEvent(rightClick!!.x, rightClick!!.y, InputService.DOWN, PointerId.pid2.id)
                 return true
             }
-        } else if (rightClick != null) {
-            mInput.injectEvent(rightClick!!.x, rightClick!!.y, value, pointerId)
-            return true
+            if (cancelledSkill) {
+                return true
+            }
+            if (mInput.keymapConfig.rightClickMouseAim ||
+                Objects.equals(mInput.keymapConfig.mouseAimShortcutKey, "KEY_RMB")
+            ) {
+                return triggerMouseAim()
+            }
+        } else if (value == 0) {
+            if (mouseWalkHandler != null) {
+                if (rmbHeld) {
+                    rmbHeld = false
+                    mouseWalkHandler!!.onRightButtonRelease(x1, y1)
+                }
+                return true
+            }
+            if (rightClick != null) {
+                mInput.injectEvent(rightClick!!.x, rightClick!!.y, InputService.UP, PointerId.pid2.id)
+                return true
+            }
         }
         return false
     }

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -41,18 +42,18 @@ import xtr.keymapper.server.RemoteServiceHelper
 // ============ THEME COLORS ============
 
 object KeymapperTheme {
-    val Background = Color(0xFF16110D)
-    val Surface = Color(0xFF1F161E)
-    val SurfaceElevated = Color(0xFF311F30)
-    val Card = Color(0xFF3F2835)
-    val Accent = Color(0xFFFF1442)
-    val Success = Color(0xFF3FB900)
-    val Warning = Color(0xFFF06159)
-    val Error = Color(0xFFFF3B2D)
-    val StopHighlight = Color(0xFF8B5CF6)
-    val TextPrimary = Color(0xFFFFDDE5)
-    val TextSecondary = Color(0xFFA2847E)
-    val Border = Color(0xFF30363D)
+    val Background = Color(0xFF0B0F17)
+    val Surface = Color(0xFF121826)
+    val SurfaceElevated = Color(0xFF161F30)
+    val Card = Color(0xFF1C263B)
+    val Accent = Color(0xFF38BDF8)
+    val Success = Color(0xFF22C55E)
+    val Warning = Color(0xFFF59E0B)
+    val Error = Color(0xFFEF4444)
+    val StopHighlight = Color(0xFF6366F1)
+    val TextPrimary = Color(0xFFF1F5F9)
+    val TextSecondary = Color(0xFF94A3B8)
+    val Border = Color(0xFF2B384F)
 }
 
 // ============ DATA MODELS ============
@@ -124,6 +125,7 @@ private fun KeymapperApp(
         colorScheme = darkColorScheme(
             primary = KeymapperTheme.Accent,
             secondary = KeymapperTheme.StopHighlight,
+            background = KeymapperTheme.Background,
             surface = KeymapperTheme.Surface
         )
     ) {
@@ -133,11 +135,11 @@ private fun KeymapperApp(
                 .background(KeymapperTheme.Background),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(modifier = Modifier.widthIn(max = 500.dp).fillMaxHeight()) {
+            Column(modifier = Modifier.widthIn(max = 680.dp).fillMaxHeight()) {
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = KeymapperTheme.Background,
+                    color = KeymapperTheme.Surface,
                     shadowElevation = 4.dp
                 ) {
                     AppTopBarRow(
@@ -147,8 +149,8 @@ private fun KeymapperApp(
                 }
 
                 Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .widthIn(max = 100.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .weight(1f),
                     contentAlignment = Alignment.TopCenter
                 ) {
@@ -170,7 +172,7 @@ private fun KeymapperApp(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
 
                             Box(
                                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -181,7 +183,7 @@ private fun KeymapperApp(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
 
                         profileGrid(
@@ -426,11 +428,15 @@ private fun GlobalStatusToggle(
 
     Card(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = KeymapperTheme.SurfaceElevated),
-        elevation = CardDefaults.cardElevation(8.dp)
+        border = BorderStroke(
+            1.dp,
+            if (state.isServiceActive) KeymapperTheme.Success.copy(alpha = 0.45f)
+            else KeymapperTheme.Border
+        ),
+        elevation = CardDefaults.cardElevation(4.dp)
     ) {
         Column(
             modifier = Modifier.padding(20.dp).fillMaxWidth(),
@@ -438,8 +444,8 @@ private fun GlobalStatusToggle(
         ) {
             Surface(
                 shape = CircleShape,
-                color = if (state.isServiceActive) KeymapperTheme.Success.copy(alpha = 0.2f)
-                else KeymapperTheme.Error.copy(alpha = 0.2f),
+                color = statusColor.copy(alpha = 0.14f),
+                border = BorderStroke(1.5.dp, statusColor.copy(alpha = 0.45f)),
                 modifier = Modifier.size(64.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -448,7 +454,7 @@ private fun GlobalStatusToggle(
                         else Icons.Default.Error,
                         contentDescription = null,
                         tint = statusColor,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
             }
@@ -459,57 +465,64 @@ private fun GlobalStatusToggle(
                 text = statusText,
                 color = statusColor,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Switch(
                 checked = state.isServiceActive,
                 onCheckedChange = { onToggleService() },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = KeymapperTheme.Success,
-                    checkedTrackColor = KeymapperTheme.Success.copy(alpha = 0.4f),
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = KeymapperTheme.Success,
                     uncheckedThumbColor = KeymapperTheme.TextSecondary,
-                    uncheckedTrackColor = KeymapperTheme.Border
+                    uncheckedTrackColor = KeymapperTheme.Card,
+                    uncheckedBorderColor = KeymapperTheme.Border
                 ),
-                modifier = Modifier.padding(vertical = 12.dp)
+                modifier = Modifier.padding(vertical = 8.dp)
             )
 
-            Row(
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = KeymapperTheme.Card,
+                border = BorderStroke(1.dp, KeymapperTheme.Border),
                 modifier = Modifier
                     .padding(vertical = 4.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(KeymapperTheme.Card)
                     .clickable { onToggleInputMode() }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                val modeText = stringResource(R.string.input_mode_changed, stringResource(inputModeLabel(state.inputMode)))
-                val modeIcon = when (state.inputMode) {
-                    KeymapConfig.MODE_SHIZUKU, KeymapConfig.MODE_WAYDROID -> Icons.Default.Terminal
-                    else -> Icons.Default.Security
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val modeText = stringResource(R.string.input_mode_changed, stringResource(inputModeLabel(state.inputMode)))
+                    val modeIcon = when (state.inputMode) {
+                        KeymapConfig.MODE_SHIZUKU, KeymapConfig.MODE_WAYDROID -> Icons.Default.Terminal
+                        else -> Icons.Default.Security
+                    }
+                    Icon(
+                        imageVector = modeIcon,
+                        contentDescription = null,
+                        tint = KeymapperTheme.Accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = modeText,
+                        color = KeymapperTheme.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.SwapHoriz,
+                        contentDescription = null,
+                        tint = KeymapperTheme.TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
-                Icon(
-                    imageVector = modeIcon,
-                    contentDescription = null,
-                    tint = KeymapperTheme.Accent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = modeText,
-                    color = KeymapperTheme.TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Default.SwapHoriz,
-                    contentDescription = null,
-                    tint = KeymapperTheme.TextSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
             }
 
             if (state.inputMode == KeymapConfig.MODE_WAYDROID && !state.waydroidServiceReady) {
@@ -555,38 +568,44 @@ private fun PermissionRow(
     text: String,
     onFixPermission: () -> Unit
 ) {
-    Spacer(modifier = Modifier.height(8.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                KeymapperTheme.Warning.copy(alpha = 0.15f),
-                RoundedCornerShape(12.dp)
-            )
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Spacer(modifier = Modifier.height(10.dp))
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = KeymapperTheme.Warning.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, KeymapperTheme.Warning.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = KeymapperTheme.Warning,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = text,
-            color = KeymapperTheme.Warning,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f)
-        )
-        Button(
-            onClick = onFixPermission,
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = KeymapperTheme.Warning),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Fix Now", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = KeymapperTheme.Warning,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = text,
+                color = KeymapperTheme.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = onFixPermission,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = KeymapperTheme.Warning,
+                    contentColor = Color(0xFF0B0F17)
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Text("Fix Now", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -601,16 +620,16 @@ private fun HardwareStatus(
 ) {
     Card(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = KeymapperTheme.Surface)
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = KeymapperTheme.Surface),
+        border = BorderStroke(1.dp, KeymapperTheme.Border)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = "Connected Hardware",
                 color = KeymapperTheme.TextPrimary,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
 
@@ -621,15 +640,15 @@ private fun HardwareStatus(
                     HardwareDeviceItem(device = device, modifier = Modifier.fillMaxWidth())
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = onTestInput,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = KeymapperTheme.Accent.copy(alpha = 0.2f)
+                        containerColor = KeymapperTheme.Accent.copy(alpha = 0.14f)
                     ),
-                    border = BorderStroke(1.dp, KeymapperTheme.Accent.copy(alpha = 0.5f))
+                    border = BorderStroke(1.dp, KeymapperTheme.Accent.copy(alpha = 0.45f))
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_baseline_touch_app_24),
@@ -903,28 +922,39 @@ private fun ProfileCard(
 
     Card(
         modifier = modifier
-            .aspectRatio(1f)
+            .height(216.dp)
+            .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (profile.isActive) KeymapperTheme.StopHighlight.copy(alpha = 0.15f)
-            else KeymapperTheme.Card
+            containerColor = if (profile.isActive) KeymapperTheme.SurfaceElevated
+            else KeymapperTheme.Surface
+        ),
+        border = BorderStroke(
+            width = if (profile.isActive) 1.5.dp else 1.dp,
+            color = if (profile.isActive) KeymapperTheme.Accent.copy(alpha = 0.7f)
+            else KeymapperTheme.Border
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (profile.isActive) 8.dp else 2.dp
+            defaultElevation = if (profile.isActive) 6.dp else 2.dp
         )
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (profile.isActive) KeymapperTheme.StopHighlight.copy(alpha = 0.3f)
-                else KeymapperTheme.Border.copy(alpha = 0.3f),
-                modifier = Modifier.size(56.dp)
+                shape = RoundedCornerShape(14.dp),
+                color = if (profile.isActive) KeymapperTheme.Accent.copy(alpha = 0.16f)
+                else KeymapperTheme.Card,
+                border = BorderStroke(
+                    1.dp,
+                    if (profile.isActive) KeymapperTheme.Accent.copy(alpha = 0.4f)
+                    else KeymapperTheme.Border
+                ),
+                modifier = Modifier.size(54.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     val drawable = profile.icon
@@ -936,14 +966,14 @@ private fun ProfileCard(
                             bitmap = bitmap,
                             contentDescription = profile.appName,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .padding(2.dp)
                         )
                     } else {
                         Icon(
                             imageVector = profile.fallbackIcon ?: Icons.Default.Gamepad,
                             contentDescription = profile.appName,
-                            tint = if (profile.isActive) KeymapperTheme.StopHighlight
+                            tint = if (profile.isActive) KeymapperTheme.Accent
                             else KeymapperTheme.TextSecondary,
                             modifier = Modifier.size(28.dp)
                         )
@@ -951,19 +981,19 @@ private fun ProfileCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = profile.appName,
                 color = KeymapperTheme.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = "${profile.keyCount} keys mapped",
@@ -980,24 +1010,27 @@ private fun ProfileCard(
             }
 
             if (!profile.isEnabled) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.profile_disabled_label),
                     color = KeymapperTheme.Warning,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
                 )
             } else if (profile.isActive) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Box(
                     modifier = Modifier
                         .background(
-                            KeymapperTheme.StopHighlight,
+                            KeymapperTheme.Accent.copy(alpha = 0.18f),
                             RoundedCornerShape(6.dp)
                         )
+                        .border(1.dp, KeymapperTheme.Accent.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "SELECTED",
-                        color = Color.White,
+                        color = KeymapperTheme.Accent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1009,24 +1042,37 @@ private fun ProfileCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                    .padding(bottom = 10.dp, top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onLaunch) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Launch",
-                        tint = KeymapperTheme.Success,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = KeymapperTheme.Success.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, KeymapperTheme.Success.copy(alpha = 0.4f))
+                ) {
+                    IconButton(onClick = onLaunch, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Launch",
+                            tint = KeymapperTheme.Success,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-                IconButton(onClick = { showMenu = true }) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Menu",
-                        tint = KeymapperTheme.TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = KeymapperTheme.Card,
+                    border = BorderStroke(1.dp, KeymapperTheme.Border)
+                ) {
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Menu",
+                            tint = KeymapperTheme.TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1089,14 +1135,52 @@ private fun AppTopBarRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            color = KeymapperTheme.TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = KeymapperTheme.Accent.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, KeymapperTheme.Accent.copy(alpha = 0.45f)),
+                modifier = Modifier.size(34.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Gamepad,
+                        contentDescription = null,
+                        tint = KeymapperTheme.Accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    color = KeymapperTheme.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Box(
+                    modifier = Modifier
+                        .background(KeymapperTheme.StopHighlight.copy(alpha = 0.2f), RoundedCornerShape(6.dp))
+                        .border(1.dp, KeymapperTheme.StopHighlight.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "MOBA",
+                        color = KeymapperTheme.Accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ActionButton(
                 icon = R.drawable.ic_baseline_help_outline_24,
                 label = stringResource(R.string.help),
@@ -1126,7 +1210,8 @@ private fun ActionButton(
         onClick = onClick,
         modifier = modifier.height(36.dp),
         shape = RoundedCornerShape(18.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = tint.copy(alpha = 0.15f)),
+        colors = ButtonDefaults.buttonColors(containerColor = tint.copy(alpha = 0.14f)),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.32f)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Icon(
@@ -1155,13 +1240,14 @@ private fun AddProfileFAB(
     ExtendedFloatingActionButton(
         onClick = onAddProfile,
         modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
         containerColor = KeymapperTheme.Accent,
-        contentColor = Color.White,
+        contentColor = Color(0xFF0B0F17),
         icon = {
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = null,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(22.dp)
             )
         },
         text = {

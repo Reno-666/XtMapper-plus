@@ -208,14 +208,40 @@ class MobaControlTest {
 
         // Walk right and pan camera simultaneously on independent pointers
         walk.moveTo(1400, 562, continuousHold = true)
+        Thread.sleep(20)
         camera.startPan(1400, 562)
         camera.onMouseMove(1500, 500)
         camera.stop()
         walk.shutdown()
 
         assertTrue(input.events.any { it.pointerId == PointerId.pid2.id && it.action == InputService.DOWN })
+        assertTrue(input.events.any { it.pointerId == PointerId.pid2.id && it.action == InputService.MOVE })
         assertTrue(input.events.any { it.pointerId == PointerId.pid3.id && it.action == InputService.DOWN })
         assertTrue(input.events.any { it.pointerId == PointerId.pid3.id && it.action == InputService.UP })
         assertTrue(input.events.any { it.pointerId == PointerId.pid2.id && it.action == InputService.UP })
+    }
+
+    @Test
+    fun rightClickWidgetInjectsBothDownAndUpWithoutFallingBackToBack() {
+        val profile = KeymapProfile().apply {
+            rightClick = xtr.keymapper.keymap.element.Key().apply {
+                x = 1450f
+                y = 850f
+            }
+        }
+        val config = KeymapConfig(null).apply { rightClickMouseAim = true }
+        val input = FakeInputInterface(profile, config)
+        input.mouseEventHandler.init(1920, 1080)
+
+        input.mouseEventHandler.handleEvent(xtr.keymapper.InputEventCodes.BTN_RIGHT, InputService.DOWN)
+        input.mouseEventHandler.handleEvent(xtr.keymapper.InputEventCodes.BTN_RIGHT, InputService.UP)
+
+        assertEquals(2, input.events.size)
+        assertEquals(InputService.DOWN, input.events[0].action)
+        assertEquals(1450f, input.events[0].x, 0.01f)
+        assertEquals(850f, input.events[0].y, 0.01f)
+        assertEquals(InputService.UP, input.events[1].action)
+        assertEquals(1450f, input.events[1].x, 0.01f)
+        assertEquals(850f, input.events[1].y, 0.01f)
     }
 }

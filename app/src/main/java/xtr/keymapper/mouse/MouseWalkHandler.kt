@@ -14,9 +14,12 @@ import kotlin.math.hypot
 class MouseWalkHandler(private val config: MouseWalk) {
     private var currentX: Float = config.x
     private var currentY: Float = config.y
+    private var lastSentX: Float = config.x
+    private var lastSentY: Float = config.y
     private var lastInjectAtMs: Long = 0L
     private var centerX: Float = 0F
     private var centerY: Float = 0F
+    private var screenWidth: Int = 1920
     private var screenHeight: Int = 1080
     private var service: IInputInterface? = null
     private val pointerIdAim = PointerId.pid2.id
@@ -26,8 +29,11 @@ class MouseWalkHandler(private val config: MouseWalk) {
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "xtmapper-mousewalk").apply { isDaemon = true }
     }
+    private var settleTask: ScheduledFuture<*>? = null
     private var stopTask: ScheduledFuture<*>? = null
-    private var walkSequence: Long = 0L
+    private var walkSessionId: Long = 0L
+    private var stopSequence: Long = 0L
+    private var initialMoveSent: Boolean = false
 
     @Volatile
     private var isWalking = false
@@ -40,20 +46,31 @@ class MouseWalkHandler(private val config: MouseWalk) {
     }
 
     fun setDimensions(width: Int, height: Int) {
+        screenWidth = if (width > 0) width else 1920
         screenHeight = if (height > 0) height else 1080
         // Dong bo chinh xac tam chan tuong Lien Quan Mobile voi MobaSkillHandler
-        centerX = MobaGeometry.heroCenterX(width)
-        centerY = MobaGeometry.heroCenterY(height)
+        centerX = MobaGeometry.heroCenterX(screenWidth)
+        centerY = MobaGeometry.heroCenterY(screenHeight)
     }
+
+    private fun clampX(x: Float): Float = x.coerceIn(EDGE_MARGIN_PX, (screenWidth - EDGE_MARGIN_PX).coerceAtLeast(EDGE_MARGIN_PX))
+
+    private fun clampY(y: Float): Float = y.coerceIn(EDGE_MARGIN_PX, (screenHeight - EDGE_MARGIN_PX).coerceAtLeast(EDGE_MARGIN_PX))
 
     fun resetPointer() {
         stop()
         synchronized(lock) {
-            walkSequence++
-            currentX = config.x
-            currentY = config.y
+            walkSessionId++
+            stopSequence++
+            val ox = clampX(config.x)
+            val oy = clampY(config.y)
+            currentX = ox
+            currentY = oy
+            lastSentX = ox
+            lastSentY = oy
+            initialMoveSent = true
             lastInjectAtMs = SystemClock.uptimeMillis()
-            service?.injectEvent(currentX, currentY, InputService.DOWN, pointerIdAim)
+            service?.injectEvent(ox, oy, InputService.DOWN, pointerIdAim)
             isWalking = true
         }
     }
@@ -68,34 +85,51 @@ class MouseWalkHandler(private val config: MouseWalk) {
             return
         }
 
-        val joyX = config.x + (dx / dist) * effectiveRadius
-        val joyY = config.y + (dy / dist) * effectiveRadius
+        val originX = clampX(config.x)
+        val originY = clampY(config.y)
+        val joyX = clampX(originX + (dx / dist) * effectiveRadius)
+        val joyY = clampY(originY + (dy / dist) * effectiveRadius)
 
         synchronized(lock) {
             stopTask?.cancel(false)
             stopTask = null
-            val seq = ++walkSequence
+            val stopSeq = ++stopSequence
             val now = SystemClock.uptimeMillis()
 
             if (!isWalking) {
-                service?.injectEvent(config.x, config.y, InputService.DOWN, pointerIdAim)
+                settleTask?.cancel(false)
+                val session = ++walkSessionId
                 isWalking = true
+                initialMoveSent = false
                 currentX = joyX
                 currentY = joyY
+                lastSentX = originX
+                lastSentY = originY
                 lastInjectAtMs = now
-                service?.injectEvent(currentX, currentY, InputService.MOVE, pointerIdAim)
+
+                // Separate DOWN at joystick center and MOVE to outer rim by 6ms so Unity floating
+                // joysticks (AoV / MLBB) always register the drag even on fast stationary right-clicks.
+                service?.injectEvent(originX, originY, InputService.DOWN, pointerIdAim)
+                settleTask = scheduler.schedule(
+                    { sendInitialMoveIfActive(session) },
+                    INITIAL_MOVE_DELAY_MS,
+                    TimeUnit.MILLISECONDS
+                )
             } else {
-                val delta = hypot(joyX - currentX, joyY - currentY)
-                val elapsed = now - lastInjectAtMs
-                // Deduplicate tiny 1000Hz micro-updates while keeping sharp direction reversals (orb-walk / dodging) at 0ms
-                val shouldInjectMove = (!continuousHold && delta > 0.5f) ||
-                    delta >= FAST_TURN_DELTA_PX ||
-                    (delta >= MIN_MOVE_DELTA_PX && elapsed >= MOVE_MIN_INTERVAL_MS)
-                if (shouldInjectMove) {
-                    currentX = joyX
-                    currentY = joyY
-                    lastInjectAtMs = now
-                    service?.injectEvent(currentX, currentY, InputService.MOVE, pointerIdAim)
+                currentX = joyX
+                currentY = joyY
+                if (initialMoveSent) {
+                    val delta = hypot(joyX - lastSentX, joyY - lastSentY)
+                    val elapsed = now - lastInjectAtMs
+                    val shouldInjectMove = (!continuousHold && delta > 0.5f) ||
+                        delta >= FAST_TURN_DELTA_PX ||
+                        (delta >= MIN_MOVE_DELTA_PX && elapsed >= MOVE_MIN_INTERVAL_MS)
+                    if (shouldInjectMove) {
+                        lastSentX = joyX
+                        lastSentY = joyY
+                        lastInjectAtMs = now
+                        service?.injectEvent(joyX, joyY, InputService.MOVE, pointerIdAim)
+                    }
                 }
             }
 
@@ -106,8 +140,20 @@ class MouseWalkHandler(private val config: MouseWalk) {
                 val durationMs = (groundDist * resolutionScale * msPerPixelAt1080)
                     .toLong()
                     .coerceIn(MIN_WALK_DURATION_MS, MAX_WALK_DURATION_MS)
-                stopTask = scheduler.schedule({ stopIfSequence(seq) }, durationMs, TimeUnit.MILLISECONDS)
+                stopTask = scheduler.schedule({ stopIfSequence(stopSeq) }, durationMs, TimeUnit.MILLISECONDS)
             }
+        }
+    }
+
+    private fun sendInitialMoveIfActive(expectedSession: Long) {
+        synchronized(lock) {
+            if (walkSessionId != expectedSession || !isWalking || initialMoveSent) return
+            settleTask = null
+            initialMoveSent = true
+            lastSentX = currentX
+            lastSentY = currentY
+            lastInjectAtMs = SystemClock.uptimeMillis()
+            service?.injectEvent(currentX, currentY, InputService.MOVE, pointerIdAim)
         }
     }
 
@@ -121,24 +167,29 @@ class MouseWalkHandler(private val config: MouseWalk) {
 
     private fun stopIfSequence(expectedSeq: Long) {
         synchronized(lock) {
-            if (walkSequence != expectedSeq) return
+            if (stopSequence != expectedSeq) return
             stopTask = null
-            if (isWalking) {
-                service?.injectEvent(currentX, currentY, InputService.UP, pointerIdAim)
-                isWalking = false
-            }
+            stopLocked()
         }
     }
 
     fun stop() {
         synchronized(lock) {
-            walkSequence++
+            stopSequence++
             stopTask?.cancel(false)
             stopTask = null
-            if (isWalking) {
-                service?.injectEvent(currentX, currentY, InputService.UP, pointerIdAim)
-                isWalking = false
-            }
+            stopLocked()
+        }
+    }
+
+    private fun stopLocked() {
+        walkSessionId++
+        settleTask?.cancel(false)
+        settleTask = null
+        if (isWalking) {
+            service?.injectEvent(lastSentX, lastSentY, InputService.UP, pointerIdAim)
+            isWalking = false
+            initialMoveSent = false
         }
     }
 
@@ -148,11 +199,13 @@ class MouseWalkHandler(private val config: MouseWalk) {
     }
 
     companion object {
+        private const val EDGE_MARGIN_PX = 4f
         private const val STOP_DEADZONE_PX = 14f
+        private const val INITIAL_MOVE_DELAY_MS = 6L
         private const val MOVE_MIN_INTERVAL_MS = 4L
         private const val MIN_MOVE_DELTA_PX = 1.0f
         private const val FAST_TURN_DELTA_PX = 4.5f
-        private const val MIN_WALK_DURATION_MS = 70L
+        private const val MIN_WALK_DURATION_MS = 80L
         private const val MAX_WALK_DURATION_MS = 3400L
     }
 }

@@ -5,7 +5,7 @@
     </style>
 
     <style name="Theme.XtMapper.MainActivity" parent="Theme.XtMapper">
-        <item name="android:colorBackground">@color/black</item>
+        <item name="android:colorBackground">#FF0B0F17</item>
     </style>
 
     <style name="Theme.XtMapper.EditorUI" parent="Theme.MaterialComponents">

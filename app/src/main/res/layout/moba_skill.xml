@@ -27,8 +27,10 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:text="IND"
+            android:textColor="#FFFFFFFF"
             android:textSize="11sp"
             android:textStyle="bold"
+            app:backgroundTint="#CC0284C7"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
@@ -37,10 +39,12 @@
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:minWidth="46dp"
-            android:minHeight="46dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:text="Q"
+            android:textColor="#FFFFFFFF"
             android:textStyle="bold"
+            app:backgroundTint="#E6312E81"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -60,8 +64,10 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:text="1.0x"
+            android:textColor="#FFE2E8F0"
             android:textSize="11sp"
             android:textStyle="bold"
+            app:backgroundTint="#CC1E293B"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent" />
 
@@ -71,7 +77,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:theme="@style/Theme.Material3.Light"
-            app:backgroundTint="#FF0000"
+            app:backgroundTint="#DC2626"
             app:icon="@android:drawable/ic_delete"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
